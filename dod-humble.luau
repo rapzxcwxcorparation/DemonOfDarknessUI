@@ -431,20 +431,6 @@
     end
 
     D.Themes = {
-        Monochrome = {
-            Accent = Color3.fromRGB(232, 232, 236),
-            Accent2 = Color3.fromRGB(170, 170, 178),
-            FocusOverlayColor = Color3.fromRGB(3, 3, 4),
-            Bg = Color3.fromRGB(9, 9, 10),
-            Bg2 = Color3.fromRGB(15, 15, 17),
-            Card = Color3.fromRGB(21, 21, 24),
-            CardHover = Color3.fromRGB(29, 29, 33),
-            Sidebar = Color3.fromRGB(11, 11, 13),
-            Border = Color3.fromRGB(48, 48, 53),
-            Text = Color3.fromRGB(239, 239, 242),
-            TextDim = Color3.fromRGB(151, 151, 160),
-            OverlayTransparency = 0.36,
-        },
         Dark = {
             Accent = Color3.fromRGB(180, 180, 195),
             Accent2 = Color3.fromRGB(100, 100, 120),
@@ -558,6 +544,16 @@
             Card = Color3.fromRGB(35, 15, 55),
             Sidebar = Color3.fromRGB(12, 3, 20),
             Border = Color3.fromRGB(100, 30, 150),
+        },
+        Monochrome = {
+            Accent = Color3.fromRGB(230, 230, 230),
+            Accent2 = Color3.fromRGB(150, 150, 150),
+            FocusOverlayColor = Color3.fromRGB(10, 10, 10),
+            Bg = Color3.fromRGB(12, 12, 12),
+            Bg2 = Color3.fromRGB(20, 20, 20),
+            Card = Color3.fromRGB(30, 30, 30),
+            Sidebar = Color3.fromRGB(8, 8, 8),
+            Border = Color3.fromRGB(60, 60, 60),
         },
         Neon = {
             Accent = Color3.fromRGB(60, 255, 130),
@@ -1021,7 +1017,6 @@
         self._initialized = false
         self._themeLoading = false
         self._themeSavePending = false
-        self._performanceHUDEnabled = false -- opt-in; CreatePerformanceHUD() is required
 
         self.Title       = opts.Title or "Demon of Darkness UI"
         self.Version     = opts.Version or "v1.2"
@@ -1034,10 +1029,6 @@
         end
         local requestedTabPosition = opts.TabPosition or "Side"
         self.SideNavigationMode = requestedTabPosition == "SideNavigation" or opts.NavigationStyle == "SideNavigation"
-        if opts.SideNavigationCollapsed ~= nil and type(opts.SideNavigationCollapsed) ~= "boolean" then
-            error("[DoD UI] SideNavigationCollapsed must be a boolean.")
-        end
-        self.SideNavigationCollapsed = opts.SideNavigationCollapsed == true
         self.TabPositionRequested = requestedTabPosition
         self.TabPosition = self.SideNavigationMode and "Side" or requestedTabPosition
         self.TabWidth = opts.TabWidth or (self.SideNavigationMode and 206 or 148)
@@ -1386,7 +1377,6 @@
             ConfigRegistry      = {},
             ConfigCounter       = {},
             ConfigAutoSave      = nil,
-            ActiveConfigName    = nil,
             Favorites           = {},
             FavoritesOnly       = false,
             FavoriteHolders     = {},
@@ -2038,7 +2028,7 @@
                 applyPadding(page:FindFirstChildOfClass("UIListLayout"), 10)
                 local cols = self._STATE.TabColumns[name]
                 if cols then
-                    local columnGap = self.SideNavigationMode and 14 or 12
+                    local columnGap = self.SideNavigationMode and 12 or 10
                     if cols.Left then applyPadding(cols.Left:FindFirstChildOfClass("UIListLayout"), columnGap) end
                     if cols.Right then applyPadding(cols.Right:FindFirstChildOfClass("UIListLayout"), columnGap) end
                 end
@@ -2051,7 +2041,7 @@
             return self.SectionLayout
         end
         local width = self._UI and self._UI.ContentArea and self._UI.ContentArea.AbsoluteSize.X or 0
-        if self._isMobile or width < 720 then return "Single" end
+        if self._isMobile or width < 650 then return "Single" end
         return "Dual"
     end
 
@@ -2086,9 +2076,6 @@
                         if sectionData.hidden ~= true and section.Parent ~= targetColumn then
                             section.Parent = targetColumn
                         end
-                        if sectionData.hidden == true then
-                            sectionData.parentColumn = targetColumn
-                        end
                     end
                 end
 
@@ -2097,7 +2084,7 @@
                     left.Position = UDim2.new(0, 0, 0, 0)
                     right.Visible = false
                 else
-                    local panelGap = self.SideNavigationMode and 16 or 14
+                    local panelGap = self.SideNavigationMode and 14 or 12
                     local halfGap = math.floor(panelGap / 2)
                     left.Size = UDim2.new(0.5, -halfGap, 0, 0)
                     left.Position = UDim2.new(0, 0, 0, 0)
@@ -2113,33 +2100,6 @@
                 columns.Container.Size = UDim2.new(1, 0, 0, math.max(leftHeight, rightHeight))
             end
         end
-    end
-
-    function Library:SetSectionColumn(sectionHandle, columnName)
-        if self:_isDead() then return false end
-        if columnName ~= "Left" and columnName ~= "Right" then return false end
-        local section = self:_unwrap(sectionHandle)
-        if not section or not section:IsA("GuiObject") then return false end
-        if not section:GetAttribute("DoD_TabName") and section.Parent and section.Parent:IsA("GuiObject") then
-            section = section.Parent
-        end
-        local tabName = section:GetAttribute("DoD_TabName")
-        if not tabName then
-            for name, items in pairs(self._STATE.SearchSections or {}) do
-                for _, item in ipairs(items) do
-                    if item.section == section then tabName = name; break end
-                end
-                if tabName then break end
-            end
-        end
-        local columns = tabName and self._STATE.TabColumns[tabName]
-        if not columns then return false end
-        section:SetAttribute("DoD_OriginalColumn", columnName)
-        for _, item in ipairs(self._STATE.SearchSections[tabName] or {}) do
-            if item.section == section then item.originalColumn = columnName; break end
-        end
-        self:_applySectionLayout()
-        return true
     end
 
     function Library:SetSectionTransparency(transparency)
@@ -2167,9 +2127,7 @@
     end
 
     function Library:_registerThemeRefresher(fn)
-        if type(fn) ~= "function" then return nil end
         table.insert(self._STATE.ThemeRefreshers, fn)
-        return fn
     end
 
     function Library:_unwrap(target)
@@ -2215,9 +2173,7 @@
         end
         h.CreateDashboardBanner = function(_, ...) return lib:CreateDashboardBanner(tabName, ...) end
         h.CreateDashboard = h.CreateDashboardBanner
-        h.CreateProfileCard = function(_, ...) return lib:CreateProfileCard(tabName, ...) end
-        h.CreateSessionCard = function(_, ...) return lib:CreateSessionCard(tabName, ...) end
-        h.CreateQuickActions = function(_, ...) return lib:CreateQuickActions(tabName, ...) end
+        h.CreateProfileCard = h.CreateDashboardBanner
         h.CreateThemeCustomizer = function(_, ...) return lib:CreateThemeCustomizer(tabName, ...) end
         h.CreateQuickDashboard = function(_, columnName) return lib:CreateQuickDashboard(tabName, columnName) end
         h.CreatePerformanceDashboard = function(_, columnName) return lib:CreatePerformanceDashboard(tabName, columnName) end
@@ -2560,7 +2516,6 @@
     function Library:ImportConfig(config, silent)
         if self:_isDead() then return end
         if type(config) ~= "table" then return end
-        self._STATE.ActiveConfigName = nil
         if config._theme and (D.Themes[config._theme] or (config._theme == "Auto" and self._AutoTheme)) then
             self:SetTheme(config._theme, true)
         end
@@ -2677,7 +2632,6 @@
         local g = (getgenv and getgenv()) or _G
 
         local data = self:ExportConfig()
-        data._timestamp = os.time()
         local ok, json = pcall(function()
             return game:GetService("HttpService"):JSONEncode(data)
         end)
@@ -2697,7 +2651,6 @@
             end
         end)
         g.DoD_LastConfig = name
-        self._STATE.ActiveConfigName = name
         self._configsCache = nil
         if not silent then
             if fileOk then
@@ -2739,121 +2692,6 @@
             return false
         end
         self:ImportConfig(data, silent)
-        self._STATE.ActiveConfigName = name
-        return true
-    end
-
-    function Library:RenameConfig(oldName, newName, silent)
-        if self:_isDead() then return false end
-        if type(oldName) ~= "string" or type(newName) ~= "string" then return false end
-        oldName = oldName:gsub("[^%w_%-]", "_")
-        newName = newName:gsub("[^%w_%-]", "_")
-        if oldName == "" or newName == "" or oldName == newName then return false end
-        local g = (getgenv and getgenv()) or _G
-        local oldPath, newPath = "DoD_UI_" .. oldName .. ".json", "DoD_UI_" .. newName .. ".json"
-        local json = g.__DoDConfigs and g.__DoDConfigs[oldName]
-        if not json and type(isfile) == "function" and type(readfile) == "function" then
-            pcall(function() if isfile(oldPath) then json = readfile(oldPath) end end)
-        end
-        if type(json) ~= "string" then
-            if not silent then self:Notify("CONFIG", "Config not found: " .. oldName, "warning") end
-            return false
-        end
-        local targetExists = g.__DoDConfigs and g.__DoDConfigs[newName] ~= nil or false
-        if type(isfile) == "function" then pcall(function() targetExists = targetExists or isfile(newPath) == true end) end
-        if targetExists then
-            if not silent then self:Notify("CONFIG", "A config with that name already exists.", "warning") end
-            return false
-        end
-        local sourceOnDisk = false
-        if type(isfile) == "function" then pcall(function() sourceOnDisk = isfile(oldPath) == true end) end
-        if sourceOnDisk and (type(writefile) ~= "function" or type(delfile) ~= "function") then
-            if not silent then self:Notify("CONFIG", "Filesystem rename is unavailable; original config was kept unchanged.", "error") end
-            return false
-        end
-        local persisted = false
-        if sourceOnDisk then
-            local writeOk = pcall(writefile, newPath, json)
-            if not writeOk then
-                if not silent then self:Notify("CONFIG", "Could not write the renamed config. Original was kept.", "error") end
-                return false
-            end
-            persisted = true
-            local deleteOk = pcall(delfile, oldPath)
-            if not deleteOk then
-                pcall(delfile, newPath)
-                if not silent then self:Notify("CONFIG", "Could not remove the original file; rename was rolled back where possible.", "error") end
-                return false
-            end
-        end
-        g.__DoDConfigs = g.__DoDConfigs or {}
-        g.__DoDConfigs[newName] = json
-        g.__DoDConfigs[oldName] = nil
-        if self._STATE.ActiveConfigName == oldName then self._STATE.ActiveConfigName = newName end
-        self._configsCache = nil
-        if not silent then self:Notify("CONFIG", "Renamed " .. oldName .. " to " .. newName .. (persisted and "." or " (memory only)."), persisted and "success" or "warning") end
-        return true
-    end
-
-    function Library:DuplicateConfig(sourceName, targetName, silent)
-        if self:_isDead() then return false end
-        if type(sourceName) ~= "string" or type(targetName) ~= "string" then return false end
-        sourceName = sourceName:gsub("[^%w_%-]", "_")
-        targetName = targetName:gsub("[^%w_%-]", "_")
-        if sourceName == "" or targetName == "" or sourceName == targetName then return false end
-        local g = (getgenv and getgenv()) or _G
-        local sourcePath, targetPath = "DoD_UI_" .. sourceName .. ".json", "DoD_UI_" .. targetName .. ".json"
-        local json = g.__DoDConfigs and g.__DoDConfigs[sourceName]
-        if not json and type(isfile) == "function" and type(readfile) == "function" then pcall(function() if isfile(sourcePath) then json = readfile(sourcePath) end end) end
-        if type(json) ~= "string" then
-            if not silent then self:Notify("CONFIG", "Source config not found: " .. sourceName, "warning") end
-            return false
-        end
-        local exists = g.__DoDConfigs and g.__DoDConfigs[targetName] ~= nil
-        if type(isfile) == "function" then pcall(function() exists = exists or isfile(targetPath) end) end
-        if exists then
-            if not silent then self:Notify("CONFIG", "A config with that name already exists.", "warning") end
-            return false
-        end
-        local decodedOk, decoded = pcall(function() return game:GetService("HttpService"):JSONDecode(json) end)
-        if not decodedOk or type(decoded) ~= "table" then return false end
-        decoded._timestamp = os.time()
-        local encodedOk, copiedJson = pcall(function() return game:GetService("HttpService"):JSONEncode(decoded) end)
-        if not encodedOk or type(copiedJson) ~= "string" then return false end
-        local persisted = false
-        if type(writefile) == "function" then persisted = pcall(writefile, targetPath, copiedJson) end
-        g.__DoDConfigs = g.__DoDConfigs or {}
-        g.__DoDConfigs[targetName] = copiedJson
-        self._configsCache = nil
-        if not silent then self:Notify("CONFIG", "Duplicated " .. sourceName .. " to " .. targetName .. (persisted and "." or " (memory only)."), persisted and "success" or "warning") end
-        return true
-    end
-
-    function Library:DeleteConfig(name, silent)
-        if self:_isDead() or type(name) ~= "string" then return false end
-        name = name:gsub("[^%w_%-]", "_")
-        if name == "" then return false end
-        local path = "DoD_UI_" .. name .. ".json"
-        local g = (getgenv and getgenv()) or _G
-        local memoryExists = g.__DoDConfigs and g.__DoDConfigs[name] ~= nil or false
-        local fileExists = false
-        if type(isfile) == "function" then pcall(function() fileExists = isfile(path) == true end) end
-        if not memoryExists and not fileExists then return false end
-        if fileExists then
-            if type(delfile) ~= "function" then
-                if not silent then self:Notify("CONFIG", "Filesystem delete is unavailable; config was not removed.", "error") end
-                return false
-            end
-            local deleteOk = pcall(delfile, path)
-            if not deleteOk then
-                if not silent then self:Notify("CONFIG", "Filesystem delete failed; config was not removed.", "error") end
-                return false
-            end
-        end
-        if g.__DoDConfigs then g.__DoDConfigs[name] = nil end
-        if self._STATE.ActiveConfigName == name then self._STATE.ActiveConfigName = nil end
-        self._configsCache = nil
-        if not silent then self:Notify("CONFIG", "Deleted " .. name .. ".", "success") end
         return true
     end
 
@@ -6658,23 +6496,12 @@
         if UI.CategoriesSectionLabel then UI.CategoriesSectionLabel.Visible = false end
         if self.TabPosition == "Side" and UI.CategoryBar and UI.AccordionScroll then
             if self.SideNavigationMode then
-                local collapsed = self.SideNavigationCollapsed == true
                 UI.AccordionScroll.Position = UDim2.new(0, 8, 0, 74)
                 UI.AccordionScroll.Size = UDim2.new(1, -16, 1, -166)
                 if UI.SideProfileMini then
-                    UI.SideProfileMini.Size = collapsed and UDim2.fromOffset(48, 48) or UDim2.new(1, -20, 0, 58)
-                    UI.SideProfileMini.Position = collapsed and UDim2.new(0.5, -24, 1, -58) or UDim2.new(0, 10, 1, -68)
+                    UI.SideProfileMini.Size = UDim2.new(1, -20, 0, 58)
+                    UI.SideProfileMini.Position = UDim2.new(0, 10, 1, -68)
                     UI.SideProfileMini.BackgroundTransparency = 0.16
-                    for _, child in ipairs(UI.SideProfileMini:GetDescendants()) do
-                        if child:IsA("TextLabel") or child:IsA("TextButton") then child.Visible = not collapsed end
-                    end
-                end
-                if UI.SideNavigationCaption then UI.SideNavigationCaption.Visible = not collapsed end
-                if UI.SideNavigationRule then UI.SideNavigationRule.Visible = not collapsed end
-                if UI.AccordionScroll then
-                    for _, child in ipairs(UI.AccordionScroll:GetDescendants()) do
-                        if child:IsA("TextLabel") then child.Visible = not collapsed end
-                    end
                 end
             else
                 UI.AccordionScroll.Position = UDim2.new(0, 6, 0, 54)
@@ -6690,23 +6517,15 @@
         UI.TabBarDivider.Visible = true
         local position = self.TabPosition
         local mainSize = UI.MainContainer.AbsoluteSize
-        local mainW = math.max(0, mainSize.X)
-        local mainH = math.max(0, mainSize.Y)
-        -- A side rail should never consume the workspace. Fall back to the
-        -- existing floating tab strip when the available width is constrained.
-        local effectivePosition = position
-        if position == "Side" and mainW > 0 and mainW < 560 then
-            effectivePosition = "SideFloating"
-        end
-        local sideWidth = self.SideNavigationMode and self.SideNavigationCollapsed and 72
-            or math.clamp(math.floor(mainW * 0.27), 144, math.min(224, math.max(144, mainW - 330)))
+        local mainW = mainSize.X
+        local mainH = mainSize.Y
+        local sideWidth = math.min(self.TabWidth + 20, math.max(120, mainW * 0.36))
         local hasSearch  = UI.SearchBar ~= nil
         local hasContent = UI.ContentArea ~= nil
 
         local BOTTOM_PADDING = 15
-        if UI.SearchShortcutHint then UI.SearchShortcutHint.Visible = true end
 
-        if effectivePosition == "Side" then
+        if position == "Side" then
             if hasSearch and UI.SearchBar.Parent ~= UI.CategoryBar then
                 UI.SearchBar.Parent = UI.CategoryBar
             end
@@ -6724,16 +6543,7 @@
                     UI.SearchInput.Size = UDim2.new(1, self.SideNavigationMode and -64 or -96, 1, 0)
                     UI.SearchInput.Position = UDim2.new(0, 36, 0, 0)
                     UI.SearchInput.PlaceholderText = "Search settings..."
-                    UI.SearchInput.Visible = not (self.SideNavigationMode and self.SideNavigationCollapsed)
                 end
-                if self.SideNavigationMode and self.SideNavigationCollapsed then
-                    UI.SearchBar.Size = UDim2.fromOffset(38, 32)
-                    UI.SearchBar.Position = UDim2.new(0.5, -19, 0, 10)
-                    if UI.SearchIcon then UI.SearchIcon.Position = UDim2.new(0.5, -7, 0.5, -7) end
-                elseif UI.SearchIcon then
-                    UI.SearchIcon.Position = UDim2.new(0, 10, 0.5, -7)
-                end
-                if UI.SearchShortcutHint then UI.SearchShortcutHint.Visible = false end
                 if UI.SearchIcon then UI.SearchIcon.ZIndex = 2 end
                 if UI.FavoritesToggle and not self.SideNavigationMode then
                     UI.FavoritesToggle.Position = UDim2.new(1, -46, 0.5, -7)
@@ -6757,7 +6567,7 @@
             end
             if UI.BottomPill then UI.BottomPill.Visible = false end
 
-        elseif effectivePosition == "SideFloating" then
+        elseif position == "SideFloating" then
             if hasSearch and UI.SearchBar.Parent ~= UI.MainContainer then
                 UI.SearchBar.Parent = UI.MainContainer
             end
@@ -6778,8 +6588,7 @@
             if hasSearch then
                 UI.SearchBar.Size = UDim2.new(1, -30, 0, 28)
                 UI.SearchBar.Position = UDim2.new(0, 15, 0, 87)
-                if UI.SearchInput then UI.SearchInput.Size = UDim2.new(1, -142, 1, 0) end
-                if UI.SearchShortcutHint then UI.SearchShortcutHint.Visible = true end
+                if UI.SearchInput then UI.SearchInput.Size = UDim2.new(1, -100, 1, 0) end
                 if UI.FavoritesToggle then UI.FavoritesToggle.Position = UDim2.new(1, -48, 0.5, -8) end
             end
             if hasContent then
@@ -6789,7 +6598,7 @@
                 UI.ContentArea.Position = UDim2.new(0, 15, 0, contentTop)
             end
 
-        elseif effectivePosition == "Bottom" then
+        elseif position == "Bottom" then
             if hasSearch and UI.SearchBar.Parent ~= UI.MainContainer then
                 UI.SearchBar.Parent = UI.MainContainer
             end
@@ -6863,26 +6672,26 @@
             activeIsStandalone = self._STATE.CategoryButtons[activeCatName].isStandalone == true
         end
         if UI.CategoryBarGradient then
-            local glassEnabled = (effectivePosition == "Bottom" and self.TabMaterial == "LiquidGlass")
-                or (effectivePosition == "Side" and self.SideNavigationMode)
+            local glassEnabled = (position == "Bottom" and self.TabMaterial == "LiquidGlass")
+                or (position == "Side" and self.SideNavigationMode)
             UI.CategoryBarGradient.Enabled = glassEnabled
             if glassEnabled then
                 UI.CategoryBar.BackgroundColor3 = self._Colors.Card
                 UI.CategoryBar.BackgroundTransparency = 0.14
                 UI.CategoryBarStroke.Transparency = 0.12
                 UI.CategoryBarStroke.Color = self._Colors.Border
-            elseif effectivePosition == "Bottom" and self.TabMaterial == "Solid" then
+            elseif position == "Bottom" and self.TabMaterial == "Solid" then
                 UI.CategoryBar.BackgroundColor3 = self._Colors.Card
                 UI.CategoryBar.BackgroundTransparency = 0.02
                 UI.CategoryBarStroke.Transparency = 0.2
-            elseif effectivePosition == "Bottom" then
+            elseif position == "Bottom" then
                 UI.CategoryBar.BackgroundColor3 = self._Colors.Sidebar
                 UI.CategoryBar.BackgroundTransparency = 0.3
                 UI.CategoryBarStroke.Transparency = 0.7
             end
         end
 
-        if activeIsStandalone and effectivePosition ~= "Side" then
+        if activeIsStandalone and position ~= "Side" then
             UI.Sidebar.Visible = false
             UI.TabBarDivider.Visible = false
             if hasSearch then
@@ -7012,25 +6821,6 @@
         UI.SearchInput.ReturnKeyType = Enum.ReturnKeyType.Search
         UI.SearchInput.ZIndex = 1
 
-        -- Compact keyboard hint: communicates discoverability without taking
-        -- space from the actual search field on narrow layouts.
-        local searchHint = Instance.new("TextLabel", UI.SearchBar)
-        searchHint.Name = "SearchShortcutHint"
-        searchHint.AnchorPoint = Vector2.new(1, 0.5)
-        searchHint.Position = UDim2.new(1, -70, 0.5, 0)
-        searchHint.Size = UDim2.fromOffset(32, 17)
-        searchHint.BackgroundColor3 = self._Colors.Bg2
-        searchHint.BackgroundTransparency = 0.18
-        searchHint.BorderSizePixel = 0
-        searchHint.Text = "CTRL K"
-        searchHint.TextColor3 = self._Colors.TextDim
-        searchHint.Font = Enum.Font.GothamBold
-        searchHint.TextSize = 8
-        searchHint.ZIndex = 3
-        Instance.new("UICorner", searchHint).CornerRadius = UDim.new(0, 5)
-        UI.SearchShortcutHint = searchHint
-        UI.SearchInput.Size = UDim2.new(1, -142, 1, 0)
-
         local starBtn = Instance.new("TextButton", UI.SearchBar)
         starBtn.Name = "FavoritesToggle"
         starBtn.Size = UDim2.fromOffset(14, 14)
@@ -7099,22 +6889,6 @@
             UI.SearchInput.Text = ""
         end)
 
-        if not self._searchShortcutBound then
-            self._searchShortcutBound = true
-            local shortcutConnection = UserInputService.InputBegan:Connect(function(input, processed)
-                if processed or self:_isDead() then return end
-                if input.KeyCode == Enum.KeyCode.K and (UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) or UserInputService:IsKeyDown(Enum.KeyCode.RightControl)) then
-                    if UI.SearchInput and UI.SearchInput.Parent and UI.SearchInput.Visible then
-                        UI.SearchInput:CaptureFocus()
-                    end
-                end
-            end)
-            self._searchShortcutConnection = shortcutConnection
-            if self._STATE and self._STATE.Connections then
-                table.insert(self._STATE.Connections, shortcutConnection)
-            end
-        end
-
         UI.SearchInput:GetPropertyChangedSignal("Text"):Connect(function()
             self._STATE.SearchQuery = UI.SearchInput.Text
             clearBtn.Visible = #UI.SearchInput.Text > 0
@@ -7161,12 +6935,8 @@
 
         local _searchSavedPos = nil
         UI.SearchInput.Focused:Connect(function()
-            if UI.SearchShortcutHint then
-                TweenService:Create(UI.SearchShortcutHint, TweenInfo.new(0.16), {BackgroundTransparency = 1, TextTransparency = 1}):Play()
-            end
-            TweenService:Create(UI.SearchBar, TweenInfo.new(0.18), {BackgroundTransparency = 0.04}):Play()
             TweenService:Create(UI.SearchBarStroke, TweenInfo.new(0.22), {
-                Color = self._Colors.Accent, Transparency = 0.04, Thickness = 1.4
+                Color = self._Colors.Accent, Transparency = 0.1
             }):Play()
             if UserInputService.TouchEnabled and UI.MainContainer then
                 _searchSavedPos = UI.MainContainer.Position
@@ -7185,13 +6955,8 @@
             end
         end)
         UI.SearchInput.FocusLost:Connect(function()
-            if UI.SearchShortcutHint then
-                UI.SearchShortcutHint.TextTransparency = 0
-                TweenService:Create(UI.SearchShortcutHint, TweenInfo.new(0.16), {BackgroundTransparency = 0.18}):Play()
-            end
-            TweenService:Create(UI.SearchBar, TweenInfo.new(0.18), {BackgroundTransparency = 0.15}):Play()
             TweenService:Create(UI.SearchBarStroke, TweenInfo.new(0.22), {
-                Color = self._Colors.Border, Transparency = 0.25, Thickness = 1.1
+                Color = self._Colors.Border, Transparency = 0.25
             }):Play()
             if _searchSavedPos and UI.MainContainer then
                 TweenService:Create(UI.MainContainer, TweenInfo.new(0.28, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
@@ -7990,8 +7755,8 @@
                 starStroke.Transparency = self._STATE.FavoritesOnly and 0.3 or 0.78
                 return
             end
-            starRotation = (starRotation + dt * (self._STATE.FavoritesOnly and 8 or 1.8)) % 360
-            glowClock = glowClock + dt * (self._STATE.FavoritesOnly and 1.8 or 0.8)
+            starRotation = (starRotation + dt * (self._STATE.FavoritesOnly and 74 or 34)) % 360
+            glowClock = glowClock + dt * (self._STATE.FavoritesOnly and 2.6 or 1.4)
             starIcon.Rotation = starRotation
             local pulse = (math.sin(glowClock) + 1) * 0.5
             starStroke.Transparency = (self._STATE.FavoritesOnly and 0.2 or 0.66) - pulse * (self._STATE.FavoritesOnly and 0.12 or 0.08)
@@ -8015,74 +7780,6 @@
         positionStar()
         self:_bindViewportSignal(positionStar)
         UI.TitleBar:GetPropertyChangedSignal("AbsoluteSize"):Connect(positionStar)
-
-        local collapseButton = Instance.new("ImageButton", UI.CategoryBar)
-        collapseButton.Name = "SideNavigationCollapse"
-        collapseButton.Size = UDim2.fromOffset(24, 24)
-        collapseButton.Position = UDim2.new(1, -34, 0, 48)
-        collapseButton.BackgroundColor3 = self._Colors.Card
-        collapseButton.BackgroundTransparency = 0.42
-        collapseButton.BorderSizePixel = 0
-        collapseButton.AutoButtonColor = false
-        collapseButton.Image = GetIcon("panel-left-close")
-        collapseButton.ImageColor3 = self._Colors.TextDim
-        collapseButton.ScaleType = Enum.ScaleType.Fit
-        collapseButton.ZIndex = 9
-        Instance.new("UICorner", collapseButton).CornerRadius = UDim.new(0, 7)
-        UI.SideNavigationCollapse = collapseButton
-
-        function self:SetSideNavigationCollapsed(collapsed)
-            if self:_isDead() or not self.SideNavigationMode then return false end
-            local previousCategorySize = UI.CategoryBar and UI.CategoryBar.Size
-            local previousContentSize = UI.ContentArea and UI.ContentArea.Size
-            local previousContentPosition = UI.ContentArea and UI.ContentArea.Position
-            self.SideNavigationCollapsed = collapsed == true
-            if UI.SideNavigationCollapse then
-                UI.SideNavigationCollapse.Image = GetIcon(self.SideNavigationCollapsed and "panel-left-open" or "panel-left-close")
-            end
-            self:_applyNavigationLayout()
-            local targetCategorySize = UI.CategoryBar and UI.CategoryBar.Size
-            local targetContentSize = UI.ContentArea and UI.ContentArea.Size
-            local targetContentPosition = UI.ContentArea and UI.ContentArea.Position
-            self:_updateSideLayout()
-            if not self._STATE.ReducedMotion then
-                if UI.CategoryBar and previousCategorySize and targetCategorySize then
-                    UI.CategoryBar.Size = previousCategorySize
-                    TweenService:Create(UI.CategoryBar, TweenInfo.new(0.22, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {Size = targetCategorySize}):Play()
-                end
-                if self.SectionLayout ~= "Auto" and UI.ContentArea and previousContentSize and targetContentSize and previousContentPosition and targetContentPosition then
-                    UI.ContentArea.Size = previousContentSize
-                    UI.ContentArea.Position = previousContentPosition
-                    TweenService:Create(UI.ContentArea, TweenInfo.new(0.22, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
-                        Size = targetContentSize,
-                        Position = targetContentPosition,
-                    }):Play()
-                end
-            end
-            if UI.SideNavigationCaption then UI.SideNavigationCaption.Visible = not self.SideNavigationCollapsed end
-            if UI.SideNavigationRule then UI.SideNavigationRule.Visible = not self.SideNavigationCollapsed end
-            if UI.SearchInput then UI.SearchInput.Visible = not self.SideNavigationCollapsed end
-            if UI.SearchIcon then
-                UI.SearchIcon.Position = self.SideNavigationCollapsed and UDim2.new(0.5, -7, 0.5, -7) or UDim2.new(0, 10, 0.5, -7)
-            end
-            if UI.AccordionScroll then
-                for _, child in ipairs(UI.AccordionScroll:GetDescendants()) do
-                    if child:IsA("TextLabel") then child.Visible = not self.SideNavigationCollapsed end
-                end
-            end
-            if UI.SideProfileMini then
-                for _, child in ipairs(UI.SideProfileMini:GetDescendants()) do
-                    if child:IsA("TextLabel") or child:IsA("TextButton") then child.Visible = not self.SideNavigationCollapsed end
-                end
-                UI.SideProfileMini.Size = self.SideNavigationCollapsed and UDim2.fromOffset(48, 48) or UDim2.new(1, -20, 0, 58)
-                UI.SideProfileMini.Position = self.SideNavigationCollapsed and UDim2.new(0.5, -24, 1, -58) or UDim2.new(0, 10, 1, -68)
-            end
-            return true
-        end
-        collapseButton.Activated:Connect(function()
-            self:SetSideNavigationCollapsed(not self.SideNavigationCollapsed)
-        end)
-        if self.SideNavigationCollapsed then self:SetSideNavigationCollapsed(true) end
 
         self:_registerThemeRefresher(function()
             if navLabel.Parent then navLabel.TextColor3 = self._Colors.TextDim end
@@ -10398,7 +10095,6 @@
         local section = Instance.new("Frame", parentCol)
         section.Name = (title:gsub("%W", "") or "") .. "Section"
         section.LayoutOrder = sectionOrder
-        section:SetAttribute("DoD_TabName", tabName)
         section:SetAttribute("DoD_OriginalColumn", originalColumn)
         section:SetAttribute("DoD_OriginalLayoutOrder", sectionOrder)
         section:SetAttribute("DoD_GlobalOrder", globalSectionOrder)
@@ -10412,7 +10108,7 @@
         local cardStroke = Instance.new("UIStroke", section)
         cardStroke.Color = self._Colors.Border
         cardStroke.Thickness = self.SideNavigationMode and 1.15 or 1
-        cardStroke.Transparency = self.SideNavigationMode and 0.34 or 0.4
+        cardStroke.Transparency = self.SideNavigationMode and 0.24 or 0.4
 
         local header = Instance.new("TextButton", section)
         header.Size = UDim2.new(1, 0, 0, HEADER_HEIGHT)
@@ -10883,11 +10579,11 @@
         local HomeCard = Instance.new("Frame", topContainer)
         HomeCard.Name = "HomeProfileCard"
         HomeCard.LayoutOrder = #topContainer:GetChildren() + 1
-        HomeCard.Size = UDim2.new(1, 0, 0, self.SideNavigationMode and 126 or 118)
+        HomeCard.Size = UDim2.new(1, 0, 0, self.SideNavigationMode and 116 or 108)
         HomeCard.BackgroundColor3 = self._Colors.Card
         HomeCard.BorderSizePixel = 0
         HomeCard.ClipsDescendants = true
-        Instance.new("UICorner", HomeCard).CornerRadius = UDim.new(0, 17)
+        Instance.new("UICorner", HomeCard).CornerRadius = UDim.new(0, 14)
         local homeGradient = Instance.new("UIGradient", HomeCard)
         homeGradient.Rotation = 0
         homeGradient.Color = ColorSequence.new({
@@ -10897,14 +10593,14 @@
         homeGradient.Transparency = NumberSequence.new(0.08, 0.24)
         local hcStroke = Instance.new("UIStroke", HomeCard)
         hcStroke.Color = self._Colors.Border
-        hcStroke.Thickness = 1.15
-        hcStroke.Transparency = 0.18
+        hcStroke.Thickness = 1
+        hcStroke.Transparency = 0.3
 
         local bust = Instance.new("ImageLabel", HomeCard)
         bust.Name = "AvatarBust"
         bust.AnchorPoint = Vector2.new(1, 1)
         bust.Position = UDim2.new(1, -8, 1, 8)
-        bust.Size = UDim2.fromOffset(self.SideNavigationMode and 108 or 100, self.SideNavigationMode and 108 or 100)
+        bust.Size = UDim2.fromOffset(self.SideNavigationMode and 96 or 88, self.SideNavigationMode and 96 or 88)
         bust.BackgroundTransparency = 1
         bust.Image = "rbxthumb://type=AvatarBust&id=" .. tostring(LocalPlayer.UserId) .. "&w=420&h=420"
         bust.ScaleType = Enum.ScaleType.Fit
@@ -10920,24 +10616,24 @@
         local welcomeLbl = Instance.new("TextLabel", HomeCard)
         welcomeLbl.Name = "Welcome"
         welcomeLbl.Size = UDim2.new(1, -110, 0, 11)
-        welcomeLbl.Position = UDim2.new(0, 22, 0, 16)
+        welcomeLbl.Position = UDim2.new(0, 20, 0, 13)
         welcomeLbl.BackgroundTransparency = 1
         welcomeLbl.Text = string.upper(self.WelcomeText or GetGreeting())
         welcomeLbl.TextColor3 = self._Colors.TextDim
         welcomeLbl.Font = Enum.Font.GothamBold
-        welcomeLbl.TextSize = 9
+        welcomeLbl.TextSize = 10
         welcomeLbl.TextXAlignment = Enum.TextXAlignment.Left
         welcomeLbl.ZIndex = 3
 
         local displayLbl = Instance.new("TextLabel", HomeCard)
         displayLbl.Name = "DisplayName"
         displayLbl.Size = UDim2.new(1, -110, 0, 22)
-        displayLbl.Position = UDim2.new(0, 22, 0, 33)
+        displayLbl.Position = UDim2.new(0, 20, 0, 28)
         displayLbl.BackgroundTransparency = 1
         displayLbl.Text = LocalPlayer.DisplayName or LocalPlayer.Name
         displayLbl.TextColor3 = self._Colors.Text
         displayLbl.Font = Enum.Font.GothamBlack
-        displayLbl.TextSize = self.SideNavigationMode and 23 or 25
+        displayLbl.TextSize = self.SideNavigationMode and 22 or 23
         displayLbl.TextXAlignment = Enum.TextXAlignment.Left
         displayLbl.TextTruncate = Enum.TextTruncate.AtEnd
         displayLbl.ZIndex = 3
@@ -10945,7 +10641,7 @@
         local userLbl = Instance.new("TextLabel", HomeCard)
         userLbl.Name = "Username"
         userLbl.Size = UDim2.new(1, -110, 0, 12)
-        userLbl.Position = UDim2.new(0, 22, 0, 60)
+        userLbl.Position = UDim2.new(0, 20, 0, 52)
         userLbl.BackgroundTransparency = 1
         userLbl.Text = "@" .. LocalPlayer.Name
         userLbl.TextColor3 = self._Colors.TextDim
@@ -10957,8 +10653,8 @@
 
         local chipsRow = Instance.new("Frame", HomeCard)
         chipsRow.Name = "Chips"
-        chipsRow.Size = UDim2.new(1, -44, 0, 21)
-        chipsRow.Position = UDim2.new(0, 22, 1, -29)
+        chipsRow.Size = UDim2.new(1, -40, 0, 20)
+        chipsRow.Position = UDim2.new(0, 20, 1, -27)
         chipsRow.BackgroundTransparency = 1
         chipsRow.ZIndex = 3
 
@@ -11043,14 +10739,13 @@
         local GameCard = Instance.new("Frame", topContainer)
         GameCard.Name = "GameServerCard"
         GameCard.LayoutOrder = #topContainer:GetChildren() + 1
-        GameCard.Size = UDim2.new(1, 0, 0, self.SideNavigationMode and 104 or 98)
+        GameCard.Size = UDim2.new(1, 0, 0, self.SideNavigationMode and 96 or 90)
         GameCard.BackgroundColor3 = self._Colors.Card
         GameCard.BorderSizePixel = 0
-        Instance.new("UICorner", GameCard).CornerRadius = UDim.new(0, 16)
+        Instance.new("UICorner", GameCard).CornerRadius = UDim.new(0, 14)
         local gcStroke = Instance.new("UIStroke", GameCard)
         gcStroke.Color = self._Colors.Border
-        gcStroke.Thickness = 1.1
-        gcStroke.Transparency = 0.2
+        gcStroke.Thickness = 1
 
         local BannerImg = Instance.new("ImageLabel", GameCard)
         BannerImg.Name = "MapBanner"
@@ -11208,29 +10903,36 @@
         local pillPing = MakePill("wifi", "35 ms", 55)
         local pillFps = MakePill("zap", "60 FPS", 65)
 
-        local dashboardSessionStart = os.clock()
-        local dashboardSampleClock = 0
-        local dashboardFrames = 0
-        local dashboardElapsed = 0
-        local dashboardAnimator
-        dashboardAnimator = self:_registerAnimator(function(dt)
-            if not HomeCard or not HomeCard.Parent then
-                self:_unregisterAnimator(dashboardAnimator)
-                return
-            end
-            if not HomeCard.Visible or not self._STATE.GuiVisible or self._STATE.ActiveTab ~= tabName then return end
-            dashboardFrames = dashboardFrames + 1
-            dashboardElapsed = dashboardElapsed + dt
-            dashboardSampleClock = dashboardSampleClock + dt
-            if dashboardElapsed >= 0.5 then
-                local fps = math.floor(dashboardFrames / math.max(dashboardElapsed, 0.001) + 0.5)
-                pillFps.Label.Text = tostring(fps) .. " FPS"
-                dashboardFrames = 0
-                dashboardElapsed = 0
-            end
-            if dashboardSampleClock >= 1 then
-                dashboardSampleClock = 0
-                local elapsed = math.floor(os.clock() - dashboardSessionStart)
+        task.spawn(function()
+            local frames = 0
+            local timeElapsed = 0
+            local sessionStart = os.clock()
+            local fpsAnimator
+            fpsAnimator = self:_registerAnimator(function(dt)
+                if not HomeCard or not HomeCard.Parent then
+                    self:_unregisterAnimator(fpsAnimator)
+                    return
+                end
+                if not HomeCard.Visible or not self._STATE.GuiVisible or self._STATE.ActiveTab ~= tabName then return end
+                frames = frames + 1
+                timeElapsed = timeElapsed + dt
+                if timeElapsed >= 0.5 then
+                    local fps = math.floor(frames / timeElapsed + 0.5)
+                    pillFps.Label.Text = tostring(fps) .. " FPS"
+                    frames = 0
+                    timeElapsed = 0
+                end
+            end, "fps-counter")
+
+            while task.wait(0.5) do
+                if not HomeCard or not HomeCard.Parent then
+                    self:_unregisterAnimator(fpsAnimator)
+                    break
+                end
+                if not HomeCard.Visible or not self._STATE.GuiVisible or self._STATE.ActiveTab ~= tabName then
+                    continue
+                end
+                local elapsed = math.floor(os.clock() - sessionStart)
                 local sessionText
                 if elapsed < 60 then
                     sessionText = tostring(elapsed) .. "s"
@@ -11242,10 +10944,11 @@
                 sessLbl.Text = sessionText
                 pillPl.Label.Text = tostring(#Players:GetPlayers()) .. "/" .. tostring(Players.MaxPlayers)
                 pcall(function()
-                    pillPing.Label.Text = tostring(math.floor(Stats.Network.ServerStatsItem["Data Ping"]:GetValue() + 0.5)) .. " ms"
+                    local p = math.floor(Stats.Network.ServerStatsItem["Data Ping"]:GetValue())
+                    pillPing.Label.Text = tostring(p) .. " ms"
                 end)
             end
-        end, "dashboard-live-stats")
+        end)
 
         self:_registerThemeRefresher(function()
             if HomeCard.Parent then
@@ -11293,268 +10996,7 @@
     end
 
     Library.CreateDashboard = Library.CreateDashboardBanner
-
-    function Library:CreateProfileCard(tabName, options)
-        if self:_isDead() then return end
-        options = type(options) == "table" and options or {}
-        local parent = self._STATE.TabTopContainers[tabName]
-        if not parent then error("[DoD UI] CreateProfileCard requires an existing tab.") end
-        local card = Instance.new("Frame", parent)
-        card.Name = "DoD_ProfileCard"
-        card.LayoutOrder = tonumber(options.LayoutOrder) or (#parent:GetChildren() + 1)
-        card.Size = UDim2.new(1, 0, 0, math.clamp(tonumber(options.Height) or 92, 76, 144))
-        card.BackgroundColor3 = self._Colors.Card
-        card.BackgroundTransparency = 0.04
-        card.BorderSizePixel = 0
-        card.ClipsDescendants = true
-        Instance.new("UICorner", card).CornerRadius = UDim.new(0, 12)
-        local stroke = Instance.new("UIStroke", card)
-        stroke.Color = self._Colors.Border
-        stroke.Transparency = 0.28
-        stroke.Thickness = 1
-
-        local avatar = Instance.new("ImageLabel", card)
-        avatar.Name = "Avatar"
-        avatar.Size = UDim2.fromOffset(54, 54)
-        avatar.Position = UDim2.new(0, 16, 0.5, -27)
-        avatar.BackgroundColor3 = self._Colors.Bg2
-        avatar.BackgroundTransparency = 0
-        avatar.BorderSizePixel = 0
-        avatar.Image = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(LocalPlayer.UserId) .. "&w=150&h=150"
-        avatar.ScaleType = Enum.ScaleType.Crop
-        Instance.new("UICorner", avatar).CornerRadius = UDim.new(1, 0)
-        local avatarStroke = Instance.new("UIStroke", avatar)
-        avatarStroke.Color = self._Colors.Border
-        avatarStroke.Thickness = 1
-
-        local name = Instance.new("TextLabel", card)
-        name.Name = "DisplayName"
-        name.Position = UDim2.new(0, 82, 0, 19)
-        name.Size = UDim2.new(1, -176, 0, 20)
-        name.BackgroundTransparency = 1
-        name.Text = tostring(options.DisplayName or LocalPlayer.DisplayName or LocalPlayer.Name)
-        name.TextColor3 = self._Colors.Text
-        name.Font = Enum.Font.GothamSemibold
-        name.TextSize = 15
-        name.TextXAlignment = Enum.TextXAlignment.Left
-        name.TextTruncate = Enum.TextTruncate.AtEnd
-
-        local sub = Instance.new("TextLabel", card)
-        sub.Name = "Subtitle"
-        sub.Position = UDim2.new(0, 82, 0, 42)
-        sub.Size = UDim2.new(1, -176, 0, 15)
-        sub.BackgroundTransparency = 1
-        sub.Text = tostring(options.Subtitle or ("@" .. LocalPlayer.Name))
-        sub.TextColor3 = self._Colors.TextDim
-        sub.Font = Enum.Font.Gotham
-        sub.TextSize = 11
-        sub.TextXAlignment = Enum.TextXAlignment.Left
-        sub.TextTruncate = Enum.TextTruncate.AtEnd
-
-        local status = Instance.new("Frame", card)
-        status.Name = "StatusDot"
-        status.Size = UDim2.fromOffset(7, 7)
-        status.Position = UDim2.new(1, -76, 0, 21)
-        status.BackgroundColor3 = (typeof(options.StatusColor) == "Color3" and options.StatusColor) or Color3.fromRGB(132, 190, 150)
-        status.BorderSizePixel = 0
-        Instance.new("UICorner", status).CornerRadius = UDim.new(1, 0)
-
-        local statusText = Instance.new("TextLabel", card)
-        statusText.Name = "StatusText"
-        statusText.Size = UDim2.fromOffset(54, 14)
-        statusText.Position = UDim2.new(1, -67, 0, 17)
-        statusText.BackgroundTransparency = 1
-        statusText.Text = tostring(options.StatusText or "ONLINE")
-        statusText.TextColor3 = self._Colors.TextDim
-        statusText.Font = Enum.Font.GothamBold
-        statusText.TextSize = 8
-        statusText.TextXAlignment = Enum.TextXAlignment.Left
-        statusText.TextTruncate = Enum.TextTruncate.AtEnd
-
-        local profileThemeRefresher = self:_registerThemeRefresher(function()
-            if not card.Parent then return end
-            card.BackgroundColor3 = self._Colors.Card
-            stroke.Color = self._Colors.Border
-            avatar.BackgroundColor3 = self._Colors.Bg2
-            avatarStroke.Color = self._Colors.Border
-            name.TextColor3 = self._Colors.Text
-            sub.TextColor3 = self._Colors.TextDim
-            statusText.TextColor3 = self._Colors.TextDim
-        end)
-        return { __isHandle = true, __tag = "ProfileCard", Raw = card, Avatar = avatar, Name = name, Subtitle = sub, Status = status, StatusText = statusText,
-            SetSubtitle = function(_, value) sub.Text = tostring(value or "") end,
-            SetDisplayName = function(_, value) name.Text = tostring(value or "") end,
-            SetStatus = function(_, value) statusText.Text = tostring(value or "") end,
-            SetStatusColor = function(_, color) if typeof(color) == "Color3" then status.BackgroundColor3 = color end end,
-            SetAvatar = function(_, image) if type(image) == "string" then avatar.Image = image end end,
-            SetVisible = function(_, visible) card.Visible = visible == true end,
-            Destroy = function()
-                local refs = self._STATE and self._STATE.ThemeRefreshers
-                if refs and profileThemeRefresher then local index = table.find(refs, profileThemeRefresher); if index then table.remove(refs, index) end end
-                if card.Parent then card:Destroy() end
-            end }
-    end
-
-    function Library:CreateSessionCard(tabName, options)
-        if self:_isDead() then return end
-        options = type(options) == "table" and options or {}
-        local parent = self._STATE.TabTopContainers[tabName]
-        if not parent then error("[DoD UI] CreateSessionCard requires an existing tab.") end
-        local card = Instance.new("Frame", parent)
-        card.Name = "DoD_SessionAnalytics"
-        card.LayoutOrder = tonumber(options.LayoutOrder) or (#parent:GetChildren() + 1)
-        card.Size = UDim2.new(1, 0, 0, math.clamp(tonumber(options.Height) or 176, 148, 240))
-        card.BackgroundColor3 = self._Colors.Card
-        card.BorderSizePixel = 0
-        card.ClipsDescendants = true
-        Instance.new("UICorner", card).CornerRadius = UDim.new(0, 12)
-        local stroke = Instance.new("UIStroke", card)
-        stroke.Color = self._Colors.Border
-        stroke.Transparency = 0.3
-
-        local title = Instance.new("TextLabel", card)
-        title.Size = UDim2.new(1, -24, 0, 18)
-        title.Position = UDim2.new(0, 14, 0, 12)
-        title.BackgroundTransparency = 1
-        title.Text = tostring(options.Title or "SESSION ANALYTICS")
-        title.TextColor3 = self._Colors.Text
-        title.Font = Enum.Font.GothamBold
-        title.TextSize = 10
-        title.TextXAlignment = Enum.TextXAlignment.Left
-
-        local metrics = Instance.new("Frame", card)
-        metrics.Size = UDim2.new(1, -28, 0, 34)
-        metrics.Position = UDim2.new(0, 14, 0, 34)
-        metrics.BackgroundTransparency = 1
-        local metricLayout = Instance.new("UIListLayout", metrics)
-        metricLayout.FillDirection = Enum.FillDirection.Horizontal
-        metricLayout.SortOrder = Enum.SortOrder.LayoutOrder
-        metricLayout.Padding = UDim.new(0, 8)
-        local function makeMetric(labelText, initial)
-            local cell = Instance.new("Frame", metrics)
-            cell.Size = UDim2.new(0.25, -6, 1, 0)
-            cell.BackgroundTransparency = 1
-            local value = Instance.new("TextLabel", cell)
-            value.Size = UDim2.new(1, 0, 0, 18)
-            value.BackgroundTransparency = 1
-            value.Text = initial
-            value.TextColor3 = self._Colors.Text
-            value.Font = Enum.Font.GothamSemibold
-            value.TextSize = 14
-            value.TextXAlignment = Enum.TextXAlignment.Left
-            local label = Instance.new("TextLabel", cell)
-            label.Position = UDim2.new(0, 0, 0, 19)
-            label.Size = UDim2.new(1, 0, 0, 12)
-            label.BackgroundTransparency = 1
-            label.Text = labelText
-            label.TextColor3 = self._Colors.TextDim
-            label.Font = Enum.Font.Gotham
-            label.TextSize = 9
-            label.TextXAlignment = Enum.TextXAlignment.Left
-            return value, label
-        end
-        local fpsValue = makeMetric("FPS", "--")
-        local avgValue = makeMetric("AVG FPS", "--")
-        local pingValue = makeMetric("PING", "--")
-        local sessionValue = makeMetric("SESSION", "00:00")
-
-        local graph = Instance.new("Frame", card)
-        graph.Name = "FPSHistory"
-        graph.Position = UDim2.new(0, 14, 0, 80)
-        graph.Size = UDim2.new(1, -28, 1, -94)
-        graph.BackgroundTransparency = 1
-        graph.ClipsDescendants = true
-        local bars = {}
-        local barLayout = Instance.new("UIListLayout", graph)
-        barLayout.FillDirection = Enum.FillDirection.Horizontal
-        barLayout.HorizontalAlignment = Enum.HorizontalAlignment.Left
-        barLayout.VerticalAlignment = Enum.VerticalAlignment.Bottom
-        barLayout.Padding = UDim.new(0, 3)
-        for i = 1, 32 do
-            local bar = Instance.new("Frame", graph)
-            bar.Name = "Sample" .. i
-            bar.Size = UDim2.new(1/32, -3, 0.2, 0)
-            bar.BackgroundColor3 = self._Colors.Accent
-            bar.BackgroundTransparency = 0.12
-            bar.BorderSizePixel = 0
-            Instance.new("UICorner", bar).CornerRadius = UDim.new(1, 0)
-            bars[i] = bar
-        end
-        local history = {}
-        for i = 1, 32 do history[i] = 60 end
-        local started = os.clock()
-        local totalSamples, totalFPS, minimumFPS = 0, 0, math.huge
-        local frames, elapsed = 0, 0
-        local sampleClock = 0
-        local dead = false
-        local animator
-        animator = self:_registerAnimator(function(dt)
-            if dead or not card.Parent then self:_unregisterAnimator(animator); return end
-            if not card.Visible or not self._STATE.GuiVisible or self._STATE.ActiveTab ~= tabName then return end
-            frames = frames + 1
-            elapsed = elapsed + dt
-            sampleClock = sampleClock + dt
-            if sampleClock < 0.5 then return end
-            local fps = math.clamp(math.floor(frames / math.max(elapsed, 0.001) + 0.5), 1, 360)
-            frames, elapsed, sampleClock = 0, 0, 0
-            fpsValue.Text = tostring(fps)
-            totalSamples = totalSamples + 1
-            totalFPS = totalFPS + fps
-            minimumFPS = math.min(minimumFPS, fps)
-            avgValue.Text = tostring(math.floor(totalFPS / math.max(totalSamples, 1) + 0.5))
-            local duration = math.floor(os.clock() - started)
-            sessionValue.Text = string.format("%02d:%02d", math.floor(duration/60), duration%60)
-            pcall(function() pingValue.Text = tostring(math.floor(Stats.Network.ServerStatsItem["Data Ping"]:GetValue()+0.5)) .. " ms" end)
-            table.remove(history, 1); table.insert(history, fps)
-            for i, bar in ipairs(bars) do
-                local sample = history[i] or 60
-                bar.Size = UDim2.new(1/32, -3, math.clamp(sample / 120, 0.08, 0.95), 0)
-                bar.BackgroundTransparency = sample < 30 and 0.02 or 0.12
-            end
-            title.Text = string.format("%s  ·  MIN %s FPS", tostring(options.Title or "SESSION ANALYTICS"), minimumFPS == math.huge and "--" or tostring(minimumFPS))
-        end, "session-analytics")
-        local sessionThemeRefresher = self:_registerThemeRefresher(function()
-            if not card.Parent then return end
-            card.BackgroundColor3 = self._Colors.Card
-            stroke.Color = self._Colors.Border
-            title.TextColor3 = self._Colors.Text
-            fpsValue.TextColor3 = self._Colors.Text
-            avgValue.TextColor3 = self._Colors.Text
-            pingValue.TextColor3 = self._Colors.Text
-            sessionValue.TextColor3 = self._Colors.Text
-            for _, bar in ipairs(bars) do bar.BackgroundColor3 = self._Colors.Accent end
-        end)
-        return { __isHandle = true, __tag = "SessionCard", Raw = card,
-            SetVisible = function(_, visible) card.Visible = visible == true end,
-            SetTitle = function(_, value) title.Text = tostring(value or "") end,
-            Destroy = function()
-                dead = true
-                if animator then self:_unregisterAnimator(animator); animator = nil end
-                local refs = self._STATE and self._STATE.ThemeRefreshers
-                if refs and sessionThemeRefresher then local index = table.find(refs, sessionThemeRefresher); if index then table.remove(refs, index) end end
-                if card.Parent then card:Destroy() end
-            end,
-            GetHistory = function() local copy = {}; for i, v in ipairs(history) do copy[i] = v end; return copy end,
-            GetStats = function() return { Samples = totalSamples, AverageFPS = totalSamples > 0 and (totalFPS / totalSamples) or nil, MinimumFPS = minimumFPS ~= math.huge and minimumFPS or nil } end }
-    end
-
-    function Library:CreateQuickActions(tabName, actions, options)
-        if self:_isDead() then return end
-        options = type(options) == "table" and options or {}
-        if type(actions) ~= "table" then error("[DoD UI] CreateQuickActions expects an array of action definitions.") end
-        local section = self:CreateSection(tabName, options.Title or "QUICK ACTIONS", options.Description or "Frequently used actions", true, options.Column or "Left", "zap")
-        local handles = {}
-        for index, action in ipairs(actions) do
-            if type(action) == "table" and type(action.Text) == "string" and type(action.Callback) == "function" then
-                handles[#handles + 1] = self:AddButton(section, action.Text, action.Callback, {
-                    Icon = action.Icon,
-                    Variant = action.Variant or "Secondary",
-                    Tooltip = action.Tooltip,
-                })
-            end
-        end
-        return { __isHandle = true, __tag = "QuickActions", Raw = self:_unwrap(section), Items = handles }
-    end
+    Library.CreateProfileCard = Library.CreateDashboardBanner
 
     function Library:CreateThemeCustomizer(tabName)
         if self:_isDead() then return end
@@ -11936,12 +11378,12 @@
         local PerfBox = self:_unwrap(self:CreateSection(tabName, "SYSTEM PERFORMANCE", "Realtime hardware and network stats", true, columnName, "activity"))
 
         local metricsContainer = Instance.new("Frame", PerfBox)
-        metricsContainer.Size = UDim2.new(1, 0, 0, 196)
+        metricsContainer.Size = UDim2.new(1, 0, 0, 120)
         metricsContainer.BackgroundTransparency = 1
         metricsContainer.LayoutOrder = 1
 
         local grid = Instance.new("UIGridLayout", metricsContainer)
-        grid.CellSize = UDim2.new(1 / 3, -6, 0, 60)
+        grid.CellSize = UDim2.new(0.5, -4, 0.5, -4)
         grid.CellPadding = UDim2.new(0, 8, 0, 8)
         grid.SortOrder = Enum.SortOrder.LayoutOrder
 
@@ -11980,7 +11422,7 @@
 
             local subLbl = Instance.new("TextLabel", card)
             subLbl.Size = UDim2.new(1, -16, 0, 12)
-            subLbl.Position = UDim2.new(0, 8, 0, 43)
+            subLbl.Position = UDim2.new(0, 8, 0, 44)
             subLbl.BackgroundTransparency = 1
             subLbl.Font = Enum.Font.GothamMedium
             subLbl.TextSize = 9
@@ -11999,13 +11441,10 @@
             return valLbl
         end
 
-        local fpsM = MakeMetric("FRAMERATE", "--", "FPS", 1)
-        local pingM = MakeMetric("LATENCY", "--", "NETWORK", 2)
+        local fpsM = MakeMetric("FRAMERATE", "60.0", "FPS", 1)
+        local pingM = MakeMetric("LATENCY", "35 ms", "OPTIMAL", 2)
         local plM = MakeMetric("PLAYERS", tostring(#Players:GetPlayers()) .. " / " .. tostring(Players.MaxPlayers), "ONLINE", 3)
         local sessM = MakeMetric("SESSION", "00:00", "ACTIVE", 4)
-        local memoryM = MakeMetric("MEMORY", "--", "CLIENT MEMORY", 5)
-        local cpuM = MakeMetric("CPU", "N/A", "NOT EXPOSED BY CLIENT API", 6)
-        local gpuM = MakeMetric("GPU", "N/A", "NOT EXPOSED BY CLIENT API", 7)
 
         local WaveBox = Instance.new("Frame", PerfBox)
         WaveBox.Size = UDim2.new(1, 0, 0, 72)
@@ -12028,7 +11467,7 @@
         wTitle.TextSize = 9
         wTitle.TextColor3 = self._Colors.TextDim
         wTitle.TextXAlignment = Enum.TextXAlignment.Left
-        wTitle.Text = "FRAME RATE HISTORY"
+        wTitle.Text = "FRAMEBUFFER ACTIVITY"
 
         local wSub = Instance.new("TextLabel", WaveBox)
         wSub.Size = UDim2.new(0.5, -10, 0, 14)
@@ -12038,7 +11477,7 @@
         wSub.TextSize = 9
         wSub.TextColor3 = self._Colors.Accent
         wSub.TextXAlignment = Enum.TextXAlignment.Right
-        wSub.Text = "LIVE SAMPLE"
+        wSub.Text = "REALTIME | 60 FPS"
 
         local barBox = Instance.new("Frame", WaveBox)
         barBox.Size = UDim2.new(1, -24, 0, 32)
@@ -12055,7 +11494,7 @@
         local graphBars = {}
         for i = 1, 20 do
             local b = Instance.new("Frame", barBox)
-            b.Size = UDim2.new(1 / 20, -3, 0.6, 0)
+            b.Size = UDim2.new(0, 4, 0.6, 0)
             b.BackgroundColor3 = self._Colors.Accent
             b.BorderSizePixel = 0
             Instance.new("UICorner", b).CornerRadius = UDim.new(1, 0)
@@ -12083,51 +11522,56 @@
         local startTime = os.clock()
         local maxObservedFPS = 60
 
-        local perfSampleClock = 0
-        local perfAnimator
-        perfAnimator = self:_registerAnimator(function(dt)
-            if not WaveBox.Parent then
-                self:_unregisterAnimator(perfAnimator)
+        self:_registerAnimator(function(dt)
+            if not WaveBox.Parent then return end
+            if self._STATE.ActiveTab ~= tabName then
+                lastCheck = os.clock()
+                frameCount = 0
                 return
             end
-            if not WaveBox.Visible or not self._STATE.GuiVisible or self._STATE.ActiveTab ~= tabName then
+            if not WaveBox.Visible or not self._STATE.GuiVisible then
                 lastCheck = os.clock()
                 frameCount = 0
                 return
             end
             frameCount = frameCount + 1
-            perfSampleClock = perfSampleClock + dt
             local now = os.clock()
             local elapsed = now - lastCheck
-            if elapsed >= 0.5 then
-                currentFPS = math.clamp(math.floor((frameCount / math.max(elapsed, 0.001)) + 0.5), 1, 360)
-                fpsM.Text = tostring(currentFPS)
-                wSub.Text = "LIVE SAMPLE  /  " .. tostring(currentFPS) .. " FPS"
+            if elapsed >= 0.2 then
+                currentFPS = math.clamp(math.floor((frameCount / elapsed) + 0.5), 1, 360)
+                fpsM.Text = string.format("%.1f", currentFPS)
+                wSub.Text = "REALTIME | " .. tostring(currentFPS) .. " FPS"
                 frameCount = 0
                 lastCheck = now
-                maxObservedFPS = math.max(maxObservedFPS, currentFPS)
+
+                if currentFPS > maxObservedFPS then
+                    maxObservedFPS = math.max(60, currentFPS)
+                end
+
                 table.remove(fpsHistory, 1)
                 table.insert(fpsHistory, currentFPS)
+
                 for i, bar in ipairs(graphBars) do
                     local sample = fpsHistory[i] or 60
-                    bar.Size = UDim2.new(1 / 20, -3, math.clamp(sample / maxObservedFPS, 0.1, 0.95), 0)
+                    local targetHeight = math.clamp(sample / maxObservedFPS, 0.1, 0.95)
+                    bar.Size = UDim2.new(0, 4, targetHeight, 0)
                 end
             end
-            if perfSampleClock >= 1 then
-                perfSampleClock = 0
-                local duration = math.floor(os.clock() - startTime)
-                sessM.Text = string.format("%02d:%02d", math.floor(duration / 60), duration % 60)
+        end, "fps-counter")
+
+        task.spawn(function()
+            while task.wait(0.5) do
+                if not WaveBox.Parent then break end
+                if not WaveBox.Visible or not self._STATE.GuiVisible or self._STATE.ActiveTab ~= tabName then continue end
+                local elapsed = math.floor(os.clock() - startTime)
+                sessM.Text = string.format("%02d:%02d", math.floor(elapsed / 60), elapsed % 60)
                 plM.Text = tostring(#Players:GetPlayers()) .. " / " .. tostring(Players.MaxPlayers)
                 pcall(function()
-                    pingM.Text = tostring(math.floor(Stats.Network.ServerStatsItem["Data Ping"]:GetValue() + 0.5)) .. " ms"
+                    local p = math.floor(Stats.Network.ServerStatsItem["Data Ping"]:GetValue())
+                    pingM.Text = tostring(p) .. " ms"
                 end)
-                pcall(function()
-                    memoryM.Text = string.format("%.0f MB", Stats:GetTotalMemoryUsageMb())
-                end)
-                cpuM.Text = "N/A"
-                gpuM.Text = "N/A"
             end
-        end, "performance-dashboard")
+        end)
 
         return self:_wrapSection(PerfBox)
     end
@@ -12208,7 +11652,7 @@
             if gameProcessed or focused then return end
             local currentMods = getModifiers()
             for _, bind in ipairs(STATE.inlineToggleBinds) do
-                if bind.enabled ~= false and bind.key and input.KeyCode == bind.key and sameModifiers(bind.mods, currentMods) then
+                if bind.key and input.KeyCode == bind.key and sameModifiers(bind.mods, currentMods) then
                     local now = os.clock()
                     if now - (bind.lastFire or 0) >= 0.16 then
                         bind.lastFire = now
@@ -12360,7 +11804,6 @@
             inlineBind = {
                 key = key,
                 mods = cleanMods,
-                enabled = true,
                 button = keyButton,
                 capturing = false,
                 notificationEnabled = notificationEnabled,
@@ -12667,14 +12110,6 @@
         end
         _h.SetValue = _h.Set
         _h.GetValue = _h.Get
-        _h.SetEnabled = function(_, enabled)
-            if type(enabled) ~= "boolean" then return false end
-            if inlineBind then
-                inlineBind.enabled = enabled
-                if not enabled then inlineBind.capturing = false; inlineBind.refreshLabel() end
-            end
-            return self:SetControlEnabled(_h, enabled)
-        end
         local _defaultToggleState = default
         _h.Reset = function(_)
             if state == _defaultToggleState then return end
@@ -13190,7 +12625,6 @@
         end
         _h.SetValue = _h.Set
         _h.GetValue = _h.Get
-        _h.SetEnabled = function(_, enabled) return self:SetControlEnabled(_h, enabled == true) end
         local _defaultSliderVal = default
         _h.Reset = function(_)
             _h:Set(_defaultSliderVal)
@@ -13814,12 +13248,6 @@
         _h.Reset = function(_)
             if currentIndex == _defaultDropdownIdx then return end
             _h:Set(_defaultDropdownIdx)
-        end
-        _h.SetEnabled = function(_, enabled)
-            if type(enabled) ~= "boolean" then return false end
-            local result = self:SetControlEnabled(_h, enabled)
-            if not enabled then popup.Visible = false end
-            return result
         end
         _h.SetVisible = function(_, v) holder.Visible = v and true or false end
         return _h
@@ -14521,32 +13949,9 @@
             end
         end)
 
-        local filterBox = Instance.new("TextBox", holder)
-        filterBox.Name = "ConfigSearch"
-        filterBox.Size = UDim2.new(1, -16, 0, 26)
-        filterBox.Position = UDim2.new(0, 8, 0, 32)
-        filterBox.BackgroundColor3 = self._Colors.Bg2
-        filterBox.BackgroundTransparency = 0.22
-        filterBox.BorderSizePixel = 0
-        filterBox.ClearTextOnFocus = false
-        filterBox.PlaceholderText = "Filter saved configs..."
-        filterBox.PlaceholderColor3 = self._Colors.TextDim
-        filterBox.Text = ""
-        filterBox.TextColor3 = self._Colors.Text
-        filterBox.Font = Enum.Font.GothamMedium
-        filterBox.TextSize = 10
-        filterBox.TextXAlignment = Enum.TextXAlignment.Left
-        Instance.new("UICorner", filterBox).CornerRadius = UDim.new(0, 7)
-        local filterPad = Instance.new("UIPadding", filterBox)
-        filterPad.PaddingLeft = UDim.new(0, 9)
-        local filterStroke = Instance.new("UIStroke", filterBox)
-        filterStroke.Color = self._Colors.Border
-        filterStroke.Transparency = 0.45
-        filterStroke.Thickness = 1
-
         local scroll = Instance.new("ScrollingFrame", holder)
-        scroll.Size = UDim2.new(1, -16, 1, -70)
-        scroll.Position = UDim2.new(0, 8, 0, 64)
+        scroll.Size = UDim2.new(1, -16, 1, -38)
+        scroll.Position = UDim2.new(0, 8, 0, 34)
         scroll.BackgroundTransparency = 1
         scroll.BorderSizePixel = 0
         scroll.ScrollBarThickness = 2
@@ -14562,35 +13967,25 @@
         local emptyLabel = Instance.new("TextLabel", scroll)
         emptyLabel.Size = UDim2.new(1, 0, 0, 30)
         emptyLabel.BackgroundTransparency = 1
-        emptyLabel.Text = "No saved configs yet. Save one above to get started."
+        emptyLabel.Text = "No configs found."
         emptyLabel.TextColor3 = self._Colors.TextDim
         emptyLabel.Font = Enum.Font.GothamMedium
         emptyLabel.TextSize = 10
         emptyLabel.ZIndex = 2
 
-        local selectedConfigName = nil
         local function refreshList()
             for _, child in ipairs(scroll:GetChildren()) do
                 if child:IsA("TextButton") then child:Destroy() end
             end
 
             local configs = self:GetConfigs(true)
-            local query = string.lower((filterBox.Text or ""):match("^%s*(.-)%s*$"))
-            local visibleConfigs = {}
-            for _, cfg in ipairs(configs) do
-                if query == "" or string.find(string.lower(tostring(cfg.name or "")), query, 1, true) then
-                    visibleConfigs[#visibleConfigs + 1] = cfg
-                end
-            end
-            emptyLabel.Visible = (#visibleConfigs == 0)
-            emptyLabel.Text = (#configs == 0) and "No saved configs yet. Save one above to get started." or "No configs match your search."
+            emptyLabel.Visible = (#configs == 0)
 
-            for i, cfg in ipairs(visibleConfigs) do
-                local configName = tostring(cfg.name)
+            for i, cfg in ipairs(configs) do
                 local row = Instance.new("TextButton", scroll)
                 row.Size = UDim2.new(1, 0, 0, 36)
                 row.BackgroundColor3 = self._Colors.Bg2
-                row.BackgroundTransparency = selectedConfigName == configName and 0.72 or 1
+                row.BackgroundTransparency = 1
                 row.Text = ""
                 row.AutoButtonColor = false
                 row.BorderSizePixel = 0
@@ -14599,7 +13994,7 @@
 
                 local hoverStroke = Instance.new("UIStroke", row)
                 hoverStroke.Color = self._Colors.Border
-                hoverStroke.Transparency = selectedConfigName == configName and 0.35 or 1
+                hoverStroke.Transparency = 1
                 hoverStroke.Thickness = 1
 
                 local icon = Instance.new("ImageLabel", row)
@@ -14614,7 +14009,7 @@
                 nameLbl.Size = UDim2.new(1, -150, 0, 14)
                 nameLbl.Position = UDim2.new(0, 28, 0, 4)
                 nameLbl.BackgroundTransparency = 1
-                nameLbl.Text = configName
+                nameLbl.Text = cfg.name
                 nameLbl.TextColor3 = self._Colors.Text
                 nameLbl.Font = Enum.Font.GothamBold
                 nameLbl.TextSize = 11
@@ -14632,10 +14027,7 @@
                 else
                     dateLbl.Text = "Unknown Date"
                 end
-                local isActiveConfig = self._STATE.ActiveConfigName == configName
-                dateLbl:SetAttribute("DoD_ActiveConfig", isActiveConfig)
-                if isActiveConfig then dateLbl.Text = "ACTIVE  ·  " .. dateLbl.Text end
-                dateLbl.TextColor3 = isActiveConfig and self._Colors.Accent or self._Colors.TextDim
+                dateLbl.TextColor3 = self._Colors.TextDim
                 dateLbl.Font = Enum.Font.GothamMedium
                 dateLbl.TextSize = 9
                 dateLbl.TextXAlignment = Enum.TextXAlignment.Left
@@ -14678,18 +14070,8 @@
                     TweenService:Create(hoverStroke, TweenInfo.new(0.15), {Transparency = 0.7}):Play()
                 end)
                 row.MouseLeave:Connect(function()
-                    TweenService:Create(row, TweenInfo.new(0.15), {BackgroundTransparency = selectedConfigName == configName and 0.72 or 1}):Play()
-                    TweenService:Create(hoverStroke, TweenInfo.new(0.15), {Transparency = selectedConfigName == configName and 0.35 or 1}):Play()
-                end)
-                row.Activated:Connect(function()
-                    selectedConfigName = configName
-                    for _, other in ipairs(scroll:GetChildren()) do
-                        if other:IsA("TextButton") then
-                            local otherStroke = other:FindFirstChildOfClass("UIStroke")
-                            if otherStroke then otherStroke.Transparency = (other == row) and 0.35 or 1 end
-                            other.BackgroundTransparency = (other == row) and 0.72 or 1
-                        end
-                    end
+                    TweenService:Create(row, TweenInfo.new(0.15), {BackgroundTransparency = 1}):Play()
+                    TweenService:Create(hoverStroke, TweenInfo.new(0.15), {Transparency = 1}):Play()
                 end)
 
                 loadBtn.MouseEnter:Connect(function() TweenService:Create(loadBtn, TweenInfo.new(0.15), {BackgroundTransparency = 0.5}):Play() end)
@@ -14697,22 +14079,27 @@
                 loadBtn.MouseButton1Click:Connect(function()
                     self:PlaySound("Click")
 
-                    if self:LoadConfig(configName) then
-                        if onLoad then onLoad(configName) end
-                        refreshList()
+                    if self:LoadConfig(cfg.name) then
+                        if onLoad then onLoad(cfg.name) end
                     end
                 end)
 
                 delBtn.MouseEnter:Connect(function() TweenService:Create(delBtn, TweenInfo.new(0.15), {BackgroundTransparency = 0.5}):Play() end)
                 delBtn.MouseLeave:Connect(function() TweenService:Create(delBtn, TweenInfo.new(0.15), {BackgroundTransparency = 0.8}):Play() end)
-                delBtn.Activated:Connect(function()
+                delBtn.MouseButton1Click:Connect(function()
                     self:PlaySound("Click")
-                    self:Confirm("Delete saved config?", "This will permanently remove '" .. tostring(configName) .. "' from the available config storage.", function()
-                        if self:DeleteConfig(configName, false) then
-                            if selectedConfigName == configName then selectedConfigName = nil end
-                            refreshList()
-                        end
-                    end)
+                    local deleted = false
+                    if cfg.file and type(delfile) == "function" then
+                        deleted = pcall(delfile, cfg.file)
+                    end
+                    local g = (getgenv and getgenv()) or _G
+                    if g.__DoDConfigs then g.__DoDConfigs[cfg.name] = nil end
+                    self._configsCache = nil
+                    if not deleted and cfg.file then
+
+                        self:Notify("CONFIG", "Delete failed: " .. tostring(cfg.name), "error")
+                    end
+                    refreshList()
                 end)
             end
         end
@@ -14730,33 +14117,16 @@
             refreshList()
         end)
 
-        filterBox:GetPropertyChangedSignal("Text"):Connect(function()
-            refreshList()
-        end)
-        filterBox.Focused:Connect(function()
-            TweenService:Create(filterStroke, TweenInfo.new(0.16), {Color = self._Colors.Accent, Transparency = 0.12}):Play()
-        end)
-        filterBox.FocusLost:Connect(function()
-            TweenService:Create(filterStroke, TweenInfo.new(0.16), {Color = self._Colors.Border, Transparency = 0.45}):Play()
-        end)
-
         refreshList()
 
-        local _h = { __isHandle = true, __tag = "ConfigList", Raw = holder, Search = filterBox }
+        local _h = { __isHandle = true, __tag = "ConfigList", Raw = holder }
         _h.Refresh = function(_) refreshList() end
-        _h.GetSelected = function() return selectedConfigName end
-        _h.SetSelected = function(_, name) selectedConfigName = type(name) == "string" and name or nil; refreshList() end
         _h.SetVisible = function(_, v) holder.Visible = v and true or false end
 
-        local configListThemeRefresher = self:_registerThemeRefresher(function()
-            if not holder.Parent then return end
+        self:_registerThemeRefresher(function()
             holder.BackgroundColor3 = self._Colors.Card
             title.TextColor3 = self._Colors.Text
             emptyLabel.TextColor3 = self._Colors.TextDim
-            filterBox.BackgroundColor3 = self._Colors.Bg2
-            filterBox.TextColor3 = self._Colors.Text
-            filterBox.PlaceholderColor3 = self._Colors.TextDim
-            filterStroke.Color = self._Colors.Border
             scroll.ScrollBarImageColor3 = self._Colors.Accent
             refreshIcon.ImageColor3 = self._Colors.TextDim
             copyIcon.ImageColor3 = self._Colors.TextDim
@@ -14769,7 +14139,7 @@
                     local nameLbl = child:FindFirstChildOfClass("TextLabel")
                     if nameLbl then nameLbl.TextColor3 = self._Colors.Text end
                     local dateLbl = child:FindFirstChild("Date")
-                    if dateLbl then dateLbl.TextColor3 = dateLbl:GetAttribute("DoD_ActiveConfig") and self._Colors.Accent or self._Colors.TextDim end
+                    if dateLbl then dateLbl.TextColor3 = self._Colors.TextDim end
                     local icon = child:FindFirstChildOfClass("ImageLabel")
                     if icon then icon.ImageColor3 = self._Colors.Accent end
                     local loadB = child:FindFirstChild("LoadBtn")
@@ -14780,14 +14150,6 @@
                 end
             end
         end)
-        _h.Destroy = function()
-            local refs = self._STATE and self._STATE.ThemeRefreshers
-            if refs and configListThemeRefresher then
-                local index = table.find(refs, configListThemeRefresher)
-                if index then table.remove(refs, index) end
-            end
-            if holder.Parent then holder:Destroy() end
-        end
 
         return _h
     end
@@ -14820,9 +14182,9 @@
         nameBox.BackgroundTransparency = 0.12
         nameBox.BorderSizePixel = 0
         nameBox.ClearTextOnFocus = false
-        nameBox.PlaceholderText = tostring(options.Placeholder or "Enter config name...")
+        nameBox.PlaceholderText = options.Placeholder or "Enter config name..."
         nameBox.PlaceholderColor3 = self._Colors.TextDim
-        nameBox.Text = tostring(options.DefaultName or "")
+        nameBox.Text = options.DefaultName or ""
         nameBox.TextColor3 = self._Colors.Text
         nameBox.Font = Enum.Font.GothamMedium
         nameBox.TextSize = 11
@@ -14865,7 +14227,6 @@
             local saved = self:SaveConfig(configName)
             if saved then
                 nameBox.Text = configName
-                listHandle:SetSelected(configName)
                 listHandle.Refresh()
             end
             return saved
@@ -14875,76 +14236,7 @@
             if enterPressed then saveCurrentConfig() end
         end)
 
-        local actionsBar = Instance.new("Frame", page)
-        actionsBar.Name = "SaveManagerActions"
-        actionsBar.LayoutOrder = bar.LayoutOrder + 1
-        actionsBar.Size = UDim2.new(1, 0, 0, 28)
-        actionsBar.BackgroundTransparency = 1
-        listFrame.LayoutOrder = actionsBar.LayoutOrder + 1
-        local function makeConfigAction(name, text, xScale, xOffset, width, danger)
-            local button = Instance.new("TextButton", actionsBar)
-            button.Name = name
-            button.Size = UDim2.new(xScale, xOffset, 1, 0)
-            button.Position = UDim2.new(xScale == 0 and 0 or xScale, 0, 0, 0)
-            button.BackgroundColor3 = self._Colors.Bg2
-            button.BackgroundTransparency = 0.08
-            button.BorderSizePixel = 0
-            button.AutoButtonColor = false
-            button.Text = text
-            button.TextColor3 = self._Colors.TextDim
-            button.Font = Enum.Font.GothamBold
-            button.TextSize = 9
-            Instance.new("UICorner", button).CornerRadius = UDim.new(0, 7)
-            local st = Instance.new("UIStroke", button)
-            st.Color = self._Colors.Border
-            st.Transparency = 0.45
-            button.MouseEnter:Connect(function()
-                TweenService:Create(button, TweenInfo.new(0.12), {BackgroundTransparency = 0, TextColor3 = danger and self._Colors.Red or self._Colors.Text}):Play()
-            end)
-            button.MouseLeave:Connect(function()
-                TweenService:Create(button, TweenInfo.new(0.12), {BackgroundTransparency = 0.08, TextColor3 = danger and self._Colors.Red:Lerp(self._Colors.TextDim, 0.45) or self._Colors.TextDim}):Play()
-            end)
-            return button, st
-        end
-        local renameBtn = makeConfigAction("RenameConfig", "RENAME", 1/3, -6, 0)
-        renameBtn.Size = UDim2.new(1/3, -6, 1, 0)
-        renameBtn.Position = UDim2.new(0, 0, 0, 0)
-        local duplicateBtn = makeConfigAction("DuplicateConfig", "DUPLICATE", 1/3, -6, 0)
-        duplicateBtn.Size = UDim2.new(1/3, -6, 1, 0)
-        duplicateBtn.Position = UDim2.new(1/3, 3, 0, 0)
-        local deleteSelectedBtn = makeConfigAction("DeleteSelectedConfig", "DELETE", 1/3, -6, 0, true)
-        deleteSelectedBtn.Size = UDim2.new(1/3, -6, 1, 0)
-        deleteSelectedBtn.Position = UDim2.new(2/3, 6, 0, 0)
-        local function selectedConfig()
-            return listHandle.GetSelected and listHandle.GetSelected() or nil
-        end
-        renameBtn.Activated:Connect(function()
-            local selected = selectedConfig()
-            if not selected then self:Notify("SAVE MANAGER", "Select a config first.", "warning"); return end
-            local target = tostring(nameBox.Text or ""):gsub("^%s+", ""):gsub("%s+$", "")
-            if target == "" or target == selected then self:Notify("SAVE MANAGER", "Enter a different target name.", "warning"); return end
-            if self:RenameConfig(selected, target, false) then nameBox.Text = target; listHandle:SetSelected(target); listHandle.Refresh() end
-        end)
-        duplicateBtn.Activated:Connect(function()
-            local selected = selectedConfig()
-            if not selected then self:Notify("SAVE MANAGER", "Select a config first.", "warning"); return end
-            local target = tostring(nameBox.Text or ""):gsub("^%s+", ""):gsub("%s+$", "")
-            if target == "" or target == selected then self:Notify("SAVE MANAGER", "Enter a new duplicate name.", "warning"); return end
-            if self:DuplicateConfig(selected, target, false) then nameBox.Text = target; listHandle:SetSelected(target); listHandle.Refresh() end
-        end)
-        deleteSelectedBtn.Activated:Connect(function()
-            local selected = selectedConfig()
-            if not selected then self:Notify("SAVE MANAGER", "Select a config first.", "warning"); return end
-            self:Confirm("Delete saved config?", "This will permanently remove '" .. tostring(selected) .. "' from config storage.", function()
-                if self:DeleteConfig(selected, false) then
-                    if nameBox.Text == selected then nameBox.Text = "" end
-                    listHandle:SetSelected(nil)
-                    listHandle.Refresh()
-                end
-            end)
-        end)
-
-        local saveManagerThemeRefresher = self:_registerThemeRefresher(function()
+        self:_registerThemeRefresher(function()
             if not bar.Parent then return end
             nameBox.BackgroundColor3 = self._Colors.Bg2
             nameBox.TextColor3 = self._Colors.Text
@@ -14952,12 +14244,6 @@
             boxStroke.Color = self._Colors.Border
             saveBtn.BackgroundColor3 = self._Colors.Accent
             saveBtn.TextColor3 = Fn.contrastForeground(self._Colors.Accent)
-            for _, actionButton in ipairs({renameBtn, duplicateBtn, deleteSelectedBtn}) do
-                actionButton.BackgroundColor3 = self._Colors.Bg2
-                actionButton.TextColor3 = actionButton == deleteSelectedBtn and self._Colors.Red:Lerp(self._Colors.TextDim, 0.45) or self._Colors.TextDim
-                local actionStroke = actionButton:FindFirstChildOfClass("UIStroke")
-                if actionStroke then actionStroke.Color = self._Colors.Border end
-            end
         end)
 
         local handle = {
@@ -14965,65 +14251,25 @@
             __tag = "SaveManager",
             Raw = listFrame,
             Input = nameBox,
-            Search = listHandle.Search,
             SaveButton = saveBtn,
-            Actions = actionsBar,
-            RenameButton = renameBtn,
-            DuplicateButton = duplicateBtn,
-            DeleteButton = deleteSelectedBtn,
-            GetSelected = function() return selectedConfig() end,
             Refresh = function() listHandle.Refresh() end,
             Save = function(_, name)
                 name = name or nameBox.Text
                 if type(name) ~= "string" or name:gsub("%s", "") == "" then return false end
                 local ok = self:SaveConfig(name)
-                if ok then nameBox.Text = name; listHandle:SetSelected(name); listHandle.Refresh() end
+                if ok then nameBox.Text = name; listHandle.Refresh() end
                 return ok
             end,
             SetName = function(_, name) nameBox.Text = tostring(name or "") end,
-            Rename = function(_, oldName, newName)
-                local ok = self:RenameConfig(oldName, newName or nameBox.Text, false)
-                if ok then listHandle:SetSelected(newName or nameBox.Text); listHandle.Refresh() end
-                return ok
-            end,
-            Duplicate = function(_, sourceName, newName)
-                local target = newName or nameBox.Text
-                local ok = self:DuplicateConfig(sourceName, target, false)
-                if ok then listHandle:SetSelected(target); listHandle.Refresh() end
-                return ok
-            end,
-            Delete = function(_, name)
-                local target = name or selectedConfig()
-                local ok = self:DeleteConfig(target, false)
-                if ok then
-                    if selectedConfig() == target then listHandle:SetSelected(nil) end
-                    listHandle.Refresh()
-                end
-                return ok
-            end,
             SetVisible = function(_, visible)
                 bar.Visible = visible and true or false
-                actionsBar.Visible = visible and true or false
                 listFrame.Visible = visible and true or false
-            end,
-            Destroy = function()
-                local refs = self._STATE and self._STATE.ThemeRefreshers
-                if refs and saveManagerThemeRefresher then
-                    local index = table.find(refs, saveManagerThemeRefresher)
-                    if index then table.remove(refs, index) end
-                end
-                if listHandle and listHandle.Destroy then listHandle:Destroy()
-                elseif listFrame.Parent then listFrame:Destroy() end
-                if bar.Parent then bar:Destroy() end
-                if actionsBar.Parent then actionsBar:Destroy() end
             end,
         }
         return handle
     end
 
     Library.AddSaveManager = Library.CreateSaveManager
-    Library.CreateSessionAnalytics = Library.CreateSessionCard
-    Library.CreateProfile = Library.CreateProfileCard
 
     function Library:AddKeybind(page, text, default, callback)
         if self:_isDead() then return end
@@ -15304,7 +14550,7 @@
                             end
                             return
                         end
-                    elseif l.key ~= nil and not onClickBtn and l.enabled ~= false then
+                    elseif l.key ~= nil and not onClickBtn then
                         local currentMods = getMods()
                         local matched = false
                         local firedKey = nil
@@ -15375,12 +14621,6 @@
             end
         end
         _h.SetValue = _h.Set
-        _h.SetEnabled = function(_, enabled)
-            if type(enabled) ~= "boolean" then return false end
-            listener.enabled = enabled
-            if not enabled then listener.active = false end
-            return self:SetControlEnabled(_h, enabled)
-        end
         _h.SetVisible = function(_, v) holder.Visible = v and true or false end
         local _defaultKey = _initKey
         local _defaultMods = {}
@@ -15401,9 +14641,6 @@
         options = type(options) == "table" and options or {}
         if options.Icon ~= nil and type(options.Icon) ~= "string" then
             error("[DoD UI] AddButton options.Icon must be a Lucide icon name.")
-        end
-        if options.Variant ~= nil and options.Variant ~= "Primary" and options.Variant ~= "Secondary" and options.Variant ~= "Subtle" and options.Variant ~= "Danger" and options.Variant ~= "Ghost" then
-            error("[DoD UI] AddButton options.Variant must be Primary, Secondary, Subtle, Danger, or Ghost.")
         end
         local _isMobBtn = self._isMobile
         local _btnRowH = (self.RowHeights and self.RowHeights.button) or (_isMobBtn and 56 or 42)
@@ -15431,12 +14668,9 @@
         btn.Text = text
         local buttonVariant = options.Variant or (self.SideNavigationMode and "Subtle" or "Primary")
         local isPrimary = buttonVariant == "Primary"
-        local isDanger = buttonVariant == "Danger"
-        local isGhost = buttonVariant == "Ghost"
-        local baseButtonColor = isPrimary and self._Colors.Accent or (isDanger and self._Colors.Red or self._Colors.Bg2)
-        btn.BackgroundColor3 = baseButtonColor
-        btn.BackgroundTransparency = isGhost and 1 or (isPrimary and 0.08 or (self.SideNavigationMode and 0.08 or 0.3))
-        btn.TextColor3 = (isPrimary or isDanger) and Fn.contrastForeground(baseButtonColor) or self._Colors.Text
+        btn.BackgroundColor3 = isPrimary and self._Colors.Accent or self._Colors.Bg2
+        btn.BackgroundTransparency = isPrimary and 0.08 or (self.SideNavigationMode and 0.08 or 0.3)
+        btn.TextColor3 = isPrimary and Fn.accentTextColor(self._Colors.Accent) or self._Colors.Text
         btn.TextXAlignment = self.SideNavigationMode and Enum.TextXAlignment.Left or Enum.TextXAlignment.Center
         btn.Font = Enum.Font.GothamBold
         btn.TextSize = _btnTxtMax
@@ -15460,7 +14694,7 @@
             buttonIcon.Position = UDim2.new(0, 12, 0.5, -7.5)
             buttonIcon.BackgroundTransparency = 1
             buttonIcon.Image = GetIcon(options.Icon)
-            buttonIcon.ImageColor3 = (isPrimary or isDanger) and Fn.contrastForeground(baseButtonColor) or self._Colors.Accent
+            buttonIcon.ImageColor3 = isPrimary and Fn.accentTextColor(self._Colors.Accent) or self._Colors.Accent
             buttonIcon.ZIndex = btn.ZIndex + 1
         end
         if self.SideNavigationMode then
@@ -15470,7 +14704,7 @@
             buttonArrow.Position = UDim2.new(1, -23, 0.5, -6)
             buttonArrow.BackgroundTransparency = 1
             buttonArrow.Image = GetIcon(options.ArrowIcon or "arrow-up-right")
-            buttonArrow.ImageColor3 = (isPrimary or isDanger) and Fn.contrastForeground(baseButtonColor) or self._Colors.TextDim
+            buttonArrow.ImageColor3 = isPrimary and Fn.accentTextColor(self._Colors.Accent) or self._Colors.TextDim
             buttonArrow.ImageTransparency = 0.18
             buttonArrow.ZIndex = btn.ZIndex + 1
         end
@@ -15488,8 +14722,8 @@
         btn.MouseEnter:Connect(function()
             self:PlaySound("Hover")
             TweenService:Create(btn, TweenInfo.new(0.16, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
-                BackgroundTransparency = isGhost and 1 or 0,
-                BackgroundColor3 = isPrimary and self._Colors.Accent or (isDanger and self._Colors.Red or self._Colors.CardHover),
+                BackgroundTransparency = isPrimary and 0 or 0.02,
+                BackgroundColor3 = isPrimary and self._Colors.Accent or self._Colors.CardHover,
             }):Play()
             TweenService:Create(btnStroke, TweenInfo.new(0.16), {Transparency = 0.16}):Play()
             if holderStroke then TweenService:Create(holderStroke, TweenInfo.new(0.16), {Transparency = 0.28, Color = self._Colors.Accent}):Play() end
@@ -15497,15 +14731,14 @@
         end)
         btn.MouseLeave:Connect(function()
             TweenService:Create(btn, TweenInfo.new(0.18, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
-                BackgroundTransparency = isGhost and 1 or (isPrimary and 0.08 or (self.SideNavigationMode and 0.08 or 0.3)),
-                BackgroundColor3 = isPrimary and self._Colors.Accent or (isDanger and self._Colors.Red or self._Colors.Bg2),
+                BackgroundTransparency = isPrimary and 0.08 or (self.SideNavigationMode and 0.08 or 0.3),
+                BackgroundColor3 = isPrimary and self._Colors.Accent or self._Colors.Bg2,
             }):Play()
             TweenService:Create(btnStroke, TweenInfo.new(0.18), {Transparency = 0.5}):Play()
             if holderStroke then TweenService:Create(holderStroke, TweenInfo.new(0.18), {Transparency = 0.58, Color = self._Colors.Border}):Play() end
             if buttonArrow then TweenService:Create(buttonArrow, TweenInfo.new(0.18), {Position = UDim2.new(1, -23, 0.5, -6), ImageColor3 = isPrimary and Fn.accentTextColor(self._Colors.Accent) or self._Colors.TextDim}):Play() end
         end)
-        btn.Activated:Connect(function()
-            if holder:GetAttribute("DoD_ControlEnabled") == false then return end
+        btn.MouseButton1Click:Connect(function()
             self:PlaySound("Click")
             local ok, err = pcall(callback)
             if not ok then warn("[DoD UI] Button callback error: " .. tostring(err)) end
@@ -15514,9 +14747,9 @@
         self:_registerThemeRefresher(function()
             holder.BackgroundColor3 = self._Colors.Card
             if holderStroke then holderStroke.Color = self._Colors.Border end
-            btn.BackgroundColor3 = isPrimary and self._Colors.Accent or (isDanger and self._Colors.Red or self._Colors.Bg2)
-            btn.TextColor3 = (isPrimary or isDanger) and Fn.contrastForeground(btn.BackgroundColor3) or self._Colors.Text
-            btnStroke.Color = (isPrimary or isDanger) and btn.BackgroundColor3 or self._Colors.Border
+            btn.BackgroundColor3 = isPrimary and self._Colors.Accent or self._Colors.Bg2
+            btn.TextColor3 = isPrimary and Fn.accentTextColor(self._Colors.Accent) or self._Colors.Text
+            btnStroke.Color = isPrimary and self._Colors.Accent or self._Colors.Border
             btnGrad.Color = ColorSequence.new(self._Colors.Accent, self._Colors.Accent2 or self._Colors.Accent)
             if buttonIcon then buttonIcon.ImageColor3 = isPrimary and Fn.accentTextColor(self._Colors.Accent) or self._Colors.Accent end
             if buttonArrow then buttonArrow.ImageColor3 = isPrimary and Fn.accentTextColor(self._Colors.Accent) or self._Colors.TextDim end
@@ -15525,81 +14758,13 @@
         self:_registerSearchControl(holder, text, "button")
         local _h = { __isHandle = true, __tag = "Button", Raw = holder }
         _h.Click = function(_)
-            if holder:GetAttribute("DoD_ControlEnabled") == false then return end
             local _ok, _err = pcall(callback)
             if not _ok then warn("[DoD UI] Button click error: " .. tostring(_err)) end
         end
-        _h.SetEnabled = function(_, enabled) return self:SetControlEnabled(_h, enabled == true) end
-        _h.SetLoading = function(_, loading, label) return self:SetControlLoading(_h, loading == true, label) end
         _h.SetVisible = function(_, v) holder.Visible = v and true or false end
         return _h
     end
 
-
-    function Library:SetControlEnabled(controlHandle, enabled)
-        if self:_isDead() or type(enabled) ~= "boolean" then return false end
-        local root = self:_unwrap(controlHandle)
-        if not root or not root:IsA("GuiObject") then return false end
-        root:SetAttribute("DoD_ControlEnabled", enabled)
-
-        local function restoreOrDim(instance, property, attributeName, dimValue)
-            local original = instance:GetAttribute(attributeName)
-            if original == nil then
-                local ok, value = pcall(function() return instance[property] end)
-                if not ok then return end
-                original = value
-                instance:SetAttribute(attributeName, original)
-            end
-            pcall(function()
-                instance[property] = enabled and original or math.max(original, dimValue)
-            end)
-        end
-
-        local objects = { root }
-        for _, descendant in ipairs(root:GetDescendants()) do
-            objects[#objects + 1] = descendant
-        end
-        for _, instance in ipairs(objects) do
-            if instance:IsA("GuiButton") then
-                instance.Active = enabled
-                instance.Selectable = enabled
-                instance.AutoButtonColor = false
-            end
-            if instance:IsA("TextLabel") or instance:IsA("TextButton") or instance:IsA("TextBox") then
-                restoreOrDim(instance, "TextTransparency", "DoD_EnabledBaseTextTransparency", 0.48)
-            end
-            if instance:IsA("ImageLabel") or instance:IsA("ImageButton") then
-                restoreOrDim(instance, "ImageTransparency", "DoD_EnabledBaseImageTransparency", 0.48)
-            end
-            if instance:IsA("UIStroke") then
-                restoreOrDim(instance, "Transparency", "DoD_EnabledBaseStrokeTransparency", 0.72)
-            end
-        end
-        root.Active = enabled
-        return true
-    end
-
-    function Library:SetControlLoading(controlHandle, loading, loadingText)
-        if self:_isDead() or type(loading) ~= "boolean" then return false end
-        local root = self:_unwrap(controlHandle)
-        if not root or not root:IsA("GuiObject") then return false end
-        local button = root:IsA("GuiButton") and root or root:FindFirstChildWhichIsA("TextButton", true)
-        if not button then return false end
-        local original = button:GetAttribute("DoD_OriginalText")
-        if original == nil then
-            original = button.Text
-            button:SetAttribute("DoD_OriginalText", original)
-        end
-        if loading then
-            button.Text = tostring(loadingText or "WORKING...")
-            self:SetControlEnabled(root, false)
-        else
-            button.Text = tostring(original)
-            self:SetControlEnabled(root, true)
-        end
-        button:SetAttribute("DoD_Loading", loading)
-        return true
-    end
 
     function Library:CreateButton(page, ...)
         return self:AddButton(page, ...)
@@ -16353,12 +15518,6 @@
             updateColor(not silent)
         end
         _h.SetValue = _h.Set
-        _h.SetEnabled = function(_, enabled)
-            if type(enabled) ~= "boolean" then return false end
-            local result = self:SetControlEnabled(_h, enabled)
-            if not enabled then popup.Visible = false end
-            return result
-        end
         _h.SetVisible = function(_, v) holder.Visible = v and true or false end
         local _defaultCPAlpha = alpha
         local _defaultCPColor = defaultColor3
@@ -17645,326 +16804,6 @@
         end)
     end
 
-    function Library:_setPerformanceHUDVisible(visible)
-        -- Kept as a compatibility helper. The HUD is opt-in and is never
-        -- automatically shown/hidden when the main library window changes state.
-        local handle = self._performanceHUDHandle
-        if not handle or self:_isDead() then return false end
-        if visible then
-            return handle:SetVisible(true)
-        end
-        return handle:SetVisible(false)
-    end
-
-    function Library:CreatePerformanceHUD(options)
-        if self:_isDead() then return nil end
-        options = type(options) == "table" and options or {}
-
-        local existing = self._performanceHUDHandle
-        if existing and existing.Raw and existing.Raw.Parent then
-            existing:SetVisible(true)
-            return existing
-        end
-
-        local screenGui = Instance.new("ScreenGui")
-        screenGui.Name = "DoD_UI_PerformanceHUD"
-        screenGui.Parent = GuiParent
-        screenGui.ResetOnSpawn = false
-        screenGui.IgnoreGuiInset = false
-        screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-        screenGui.DisplayOrder = 1100
-        self._performanceHUDScreenGui = screenGui
-
-        local width = math.clamp(tonumber(options.Width) or 438, 300, 560)
-        local height = math.clamp(tonumber(options.Height) or 72, 64, 110)
-        local hud = Instance.new("Frame")
-        hud.Name = "DoD_PerformanceHUD"
-        hud.Parent = screenGui
-        hud.AnchorPoint = Vector2.new(0, 0)
-        hud.Position = (typeof(options.Position) == "UDim2") and options.Position or UDim2.new(0.5, -math.floor(width / 2), 1, -height - 24)
-        hud.Size = UDim2.fromOffset(width, height)
-        hud.BackgroundColor3 = self._Colors.Bg2
-        hud.BackgroundTransparency = 0.08
-        hud.BorderSizePixel = 0
-        hud.Visible = true
-        hud.Active = true
-        hud.ZIndex = 10
-        Instance.new("UICorner", hud).CornerRadius = UDim.new(0, 13)
-
-        local stroke = Instance.new("UIStroke")
-        stroke.Name = "HUDStroke"
-        stroke.Parent = hud
-        stroke.Color = self._Colors.Border
-        stroke.Thickness = 1
-        stroke.Transparency = 0.18
-
-        local padding = Instance.new("UIPadding")
-        padding.Parent = hud
-        padding.PaddingLeft = UDim.new(0, 14)
-        padding.PaddingRight = UDim.new(0, 14)
-        padding.PaddingTop = UDim.new(0, 8)
-        padding.PaddingBottom = UDim.new(0, 8)
-
-        local header = Instance.new("Frame")
-        header.Name = "DragHandle"
-        header.Parent = hud
-        header.Size = UDim2.new(1, 0, 0, 17)
-        header.BackgroundTransparency = 1
-        header.Active = true
-        header.ZIndex = 11
-
-        local brand = Instance.new("TextLabel")
-        brand.Name = "Brand"
-        brand.Parent = header
-        brand.Size = UDim2.new(1, -28, 1, 0)
-        brand.BackgroundTransparency = 1
-        brand.Text = tostring(options.Title or "DOD  /  PERFORMANCE")
-        brand.TextColor3 = self._Colors.TextDim
-        brand.Font = Enum.Font.GothamBold
-        brand.TextSize = 9
-        brand.TextXAlignment = Enum.TextXAlignment.Left
-        brand.ZIndex = 12
-
-        local close = Instance.new("TextButton")
-        close.Name = "HideButton"
-        close.Parent = header
-        close.AnchorPoint = Vector2.new(1, 0)
-        close.Position = UDim2.new(1, 0, 0, -2)
-        close.Size = UDim2.fromOffset(20, 20)
-        close.BackgroundTransparency = 1
-        close.Text = "×"
-        close.TextColor3 = self._Colors.TextDim
-        close.Font = Enum.Font.GothamMedium
-        close.TextSize = 17
-        close.AutoButtonColor = false
-        close.ZIndex = 13
-
-        local metrics = Instance.new("Frame")
-        metrics.Name = "Metrics"
-        metrics.Parent = hud
-        metrics.Position = UDim2.new(0, 0, 0, 24)
-        metrics.Size = UDim2.new(1, 0, 1, -27)
-        metrics.BackgroundTransparency = 1
-        metrics.ZIndex = 11
-
-        local layout = Instance.new("UIListLayout")
-        layout.Parent = metrics
-        layout.FillDirection = Enum.FillDirection.Horizontal
-        layout.SortOrder = Enum.SortOrder.LayoutOrder
-        layout.VerticalAlignment = Enum.VerticalAlignment.Center
-        layout.Padding = UDim.new(0, 0)
-
-        local metricRefs = {}
-        local metricDefs = {
-            {"FPS", "--", 0.18},
-            {"PING", "--", 0.18},
-            {"MEMORY", "--", 0.22},
-            {"CPU", "N/A", 0.18},
-            {"GPU", "N/A", 0.24},
-        }
-        for index, definition in ipairs(metricDefs) do
-            local label, initial, metricWidth = definition[1], definition[2], definition[3]
-            local cell = Instance.new("Frame")
-            cell.Name = label .. "Metric"
-            cell.Parent = metrics
-            cell.LayoutOrder = index
-            cell.Size = UDim2.new(metricWidth, 0, 1, 0)
-            cell.BackgroundTransparency = 1
-            cell.ZIndex = 12
-
-            local value = Instance.new("TextLabel")
-            value.Name = "Value"
-            value.Parent = cell
-            value.Size = UDim2.new(1, 0, 0, 17)
-            value.BackgroundTransparency = 1
-            value.Text = initial
-            value.TextColor3 = self._Colors.Text
-            value.Font = Enum.Font.GothamBold
-            value.TextSize = 13
-            value.TextXAlignment = Enum.TextXAlignment.Left
-            value.ZIndex = 13
-
-            local caption = Instance.new("TextLabel")
-            caption.Name = "Caption"
-            caption.Parent = cell
-            caption.Position = UDim2.new(0, 0, 0, 16)
-            caption.Size = UDim2.new(1, 0, 0, 10)
-            caption.BackgroundTransparency = 1
-            caption.Text = label
-            caption.TextColor3 = self._Colors.TextDim
-            caption.Font = Enum.Font.GothamMedium
-            caption.TextSize = 8
-            caption.TextXAlignment = Enum.TextXAlignment.Left
-            caption.ZIndex = 13
-            metricRefs[label] = value
-        end
-
-        local dragConnections = {}
-        local dragging = false
-        local dragInput = nil
-        local dragStart = nil
-        local function connect(signal, callback)
-            local connection = signal:Connect(callback)
-            table.insert(dragConnections, connection)
-            return connection
-        end
-
-        connect(header.InputBegan, function(input)
-            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-                dragging = true
-                dragInput = input
-                dragStart = input.Position
-            end
-        end)
-        connect(UserInputService.InputChanged, function(input)
-            if not dragging then return end
-            local isMouseMove = input.UserInputType == Enum.UserInputType.MouseMovement
-            local isTouchMove = dragInput and input == dragInput
-            if not (isMouseMove or isTouchMove) then return end
-            local delta = input.Position - dragStart
-            local viewport = (workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize) or Vector2.new(1920, 1080)
-            local abs = hud.AbsolutePosition
-            local maxX = math.max(0, viewport.X - hud.AbsoluteSize.X)
-            local maxY = math.max(0, viewport.Y - hud.AbsoluteSize.Y)
-            local targetX = math.clamp(abs.X + delta.X, 0, maxX)
-            local targetY = math.clamp(abs.Y + delta.Y, 0, maxY)
-            hud.Position = UDim2.fromOffset(targetX, targetY)
-            dragStart = input.Position
-        end)
-        connect(UserInputService.InputEnded, function(input)
-            if input.UserInputType == Enum.UserInputType.MouseButton1 or (dragInput and input == dragInput) then
-                dragging = false
-                dragInput = nil
-                dragStart = nil
-            end
-        end)
-
-        connect(close.Activated, function()
-            hud.Visible = false
-            self._performanceHUDEnabled = false
-            local minimizeButton = self._UI and self._UI.MinimizeButton
-            if minimizeButton and not self._STATE.GuiVisible then minimizeButton.Visible = true end
-        end)
-
-        local function disconnectDrag()
-            for _, connection in ipairs(dragConnections) do
-                pcall(function() connection:Disconnect() end)
-            end
-            table.clear(dragConnections)
-            dragging = false
-            dragInput = nil
-        end
-
-        local function refreshTheme()
-            if not hud.Parent then return end
-            hud.BackgroundColor3 = self._Colors.Bg2
-            stroke.Color = self._Colors.Border
-            brand.TextColor3 = self._Colors.TextDim
-            close.TextColor3 = self._Colors.TextDim
-            for _, value in pairs(metricRefs) do
-                value.TextColor3 = self._Colors.Text
-            end
-        end
-        self._performanceHUDThemeRefresher = refreshTheme
-        self:_registerThemeRefresher(refreshTheme)
-
-        local handle = {
-            __isHandle = true,
-            __tag = "PerformanceHUD",
-            Raw = hud,
-            ScreenGui = screenGui,
-            Metrics = metricRefs,
-            SetVisible = function(_, visible)
-                if not hud.Parent then return false end
-                hud.Visible = visible == true
-                self._performanceHUDEnabled = hud.Visible
-                local minimizeButton = self._UI and self._UI.MinimizeButton
-                if minimizeButton and not self._STATE.GuiVisible then
-                    minimizeButton.Visible = self._isMobile or not self._performanceHUDEnabled
-                end
-                return true
-            end,
-            SetPosition = function(_, position)
-                if typeof(position) ~= "UDim2" then return false end
-                hud.Position = position
-                return true
-            end,
-            GetPosition = function() return hud.Position end,
-            Destroy = function()
-                if self._performanceHUDConnection then
-                    Fn.untrack(self._performanceHUDConnection, self)
-                    self._performanceHUDConnection = nil
-                end
-                disconnectDrag()
-                local refresher = self._performanceHUDThemeRefresher
-                if refresher and self._STATE and self._STATE.ThemeRefreshers then
-                    local index = table.find(self._STATE.ThemeRefreshers, refresher)
-                    if index then table.remove(self._STATE.ThemeRefreshers, index) end
-                end
-                self._performanceHUDThemeRefresher = nil
-                self._performanceHUDEnabled = false
-                local minimizeButton = self._UI and self._UI.MinimizeButton
-                if minimizeButton and not self._STATE.GuiVisible then minimizeButton.Visible = true end
-                if screenGui.Parent then screenGui:Destroy() end
-                if self._performanceHUDScreenGui == screenGui then self._performanceHUDScreenGui = nil end
-                if self._performanceHUDHandle == handle then self._performanceHUDHandle = nil end
-            end,
-        }
-        self._performanceHUDHandle = handle
-        self._performanceHUDEnabled = true
-        self._UI.PerformanceHUD = hud
-        self._UI.PerformanceHUDMetrics = metricRefs
-        self._UI.PerformanceHUDStroke = stroke
-
-        local frameCount, elapsed = 0, 0
-        local lastPingAt, cachedPing = 0, nil
-        local lastMemoryAt, cachedMemory = 0, nil
-        self._performanceHUDConnection = Fn.track(RunService.RenderStepped, function(dt)
-            if self:_isDead() or not hud.Parent then
-                if self._performanceHUDConnection then
-                    Fn.untrack(self._performanceHUDConnection, self)
-                    self._performanceHUDConnection = nil
-                end
-                return
-            end
-            if not hud.Visible then return end
-
-            frameCount = frameCount + 1
-            elapsed = elapsed + dt
-            if elapsed < 0.5 then return end
-            local fps = math.floor((frameCount / math.max(elapsed, 0.001)) + 0.5)
-            frameCount, elapsed = 0, 0
-            if metricRefs.FPS then metricRefs.FPS.Text = tostring(fps) end
-
-            local now = os.clock()
-            if now - lastPingAt >= 1 then
-                lastPingAt = now
-                pcall(function()
-                    cachedPing = math.floor(Stats.Network.ServerStatsItem["Data Ping"]:GetValue() + 0.5)
-                end)
-                if metricRefs.PING then metricRefs.PING.Text = cachedPing and (tostring(cachedPing) .. " ms") or "N/A" end
-            end
-            if now - lastMemoryAt >= 2 then
-                lastMemoryAt = now
-                pcall(function() cachedMemory = Stats:GetTotalMemoryUsageMb() end)
-                if metricRefs.MEMORY then metricRefs.MEMORY.Text = cachedMemory and string.format("%.0f MB", cachedMemory) or "N/A" end
-            end
-        end, self)
-
-        return handle
-    end
-
-    -- Typo-friendly alias retained for scripts using the spelling from early examples.
-    Library.CreatePerfomanceHUD = Library.CreatePerformanceHUD
-
-    function Library:DestroyPerformanceHUD()
-        local handle = self._performanceHUDHandle
-        if not handle then return false end
-        handle:Destroy()
-        self._performanceHUDEnabled = false
-        return true
-    end
-
     function Library:Minimize()
         if self:_isDead() then return end
         local STATE = self._STATE
@@ -18060,7 +16899,7 @@
                 local _tw = self._minBtnBaseW or 180
                 local _th = self._minBtnBaseH or 28
                 local _ty = self._minBtnBaseY or 16
-                btn.Visible = self._isMobile or self._performanceHUDEnabled == false
+                btn.Visible = true
                 btn.Size = UDim2.fromOffset(0, _th)
                 btn.Position = UDim2.new(0.5, 0, 0, -(_th + 12))
                 TweenService:Create(btn, TweenInfo.new(0.4, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
@@ -18343,7 +17182,7 @@
                     UI.MainContainer.Visible = false
                     UI.ParticleBG.Visible = false
                     UI.FocusOverlay.Visible = false
-                        end
+                end
                 settleAnimation()
             end)
         else
@@ -18604,10 +17443,6 @@
         local STATE = self._STATE
         if not STATE or STATE.Destroyed or STATE._destroying then return end
         STATE._destroying = true
-        if self._searchShortcutConnection then
-            pcall(function() self._searchShortcutConnection:Disconnect() end)
-            self._searchShortcutConnection = nil
-        end
         if STATE.Animators then table.clear(STATE.Animators) end
         local _ok, _err = pcall(function()
         STATE.GuiVisible = false
@@ -18662,7 +17497,6 @@
         table.clear(STATE.notifParts)
         STATE.NotifActive = 0
 
-        pcall(function() self:DestroyPerformanceHUD() end)
         pcall(function() if self._UI.GuiBlur then self._UI.GuiBlur:Destroy() end end)
         pcall(function() if self._UI.MainGui then self._UI.MainGui:Destroy() end end)
         pcall(function() if self._UI.NotifGui then self._UI.NotifGui:Destroy() end end)
