@@ -546,14 +546,22 @@
             Border = Color3.fromRGB(100, 30, 150),
         },
         Monochrome = {
-            Accent = Color3.fromRGB(230, 230, 230),
-            Accent2 = Color3.fromRGB(150, 150, 150),
+            Accent = Color3.fromRGB(245, 245, 245),
+            Accent2 = Color3.fromRGB(160, 160, 160),
             FocusOverlayColor = Color3.fromRGB(10, 10, 10),
             Bg = Color3.fromRGB(12, 12, 12),
             Bg2 = Color3.fromRGB(20, 20, 20),
-            Card = Color3.fromRGB(30, 30, 30),
+            Card = Color3.fromRGB(28, 28, 28),
+            CardHover = Color3.fromRGB(36, 36, 36),
             Sidebar = Color3.fromRGB(8, 8, 8),
-            Border = Color3.fromRGB(60, 60, 60),
+            Border = Color3.fromRGB(48, 48, 48),
+            Text = Color3.fromRGB(245, 245, 245),
+            TextDim = Color3.fromRGB(160, 160, 160),
+            Green = Color3.fromRGB(190, 190, 190),
+            Red = Color3.fromRGB(145, 145, 145),
+            GridColor = Color3.fromRGB(48, 48, 48),
+            GridAltColor = Color3.fromRGB(24, 24, 24),
+            OverlayTransparency = 0.45,
         },
         Neon = {
             Accent = Color3.fromRGB(60, 255, 130),
@@ -1216,6 +1224,7 @@
         end
 
         self._bp = "wide"
+        self.DragStyle = opts.DragStyle or "Smooth"
 
         self.AutoTheme = opts.AutoTheme == true
         self.Acrylic = opts.Acrylic ~= false
@@ -1265,6 +1274,9 @@
         end
         if opts.TooltipTransparency ~= nil and (type(opts.TooltipTransparency) ~= "number" or opts.TooltipTransparency < 0 or opts.TooltipTransparency > 1 or opts.TooltipTransparency ~= opts.TooltipTransparency) then
             error("[DoD UI] TooltipTransparency must be a number between 0 and 1.")
+        end
+        if opts.DragStyle ~= nil and opts.DragStyle ~= "Direct" and opts.DragStyle ~= "Smooth" and opts.DragStyle ~= "Snap" then
+            error('[DoD UI] DragStyle must be "Direct", "Smooth", or "Snap".')
         end
         if opts.ThemeAutoLoad ~= nil and type(opts.ThemeAutoLoad) ~= "boolean" then
             error("[DoD UI] ThemeAutoLoad must be a boolean.")
@@ -1373,6 +1385,7 @@
             SnowParticles       = {},
             SnowConnection      = nil,
             WeatherClock        = 0,
+            WeatherRunning      = false,
             AccordionExpanded   = {},
             ConfigRegistry      = {},
             ConfigCounter       = {},
@@ -8265,7 +8278,8 @@
         if intensity ~= nil then self._STATE.WeatherIntensity = intensity end
 
         if enabled then
-            if not self._STATE.GuiVisible then
+            if not self._STATE.GuiVisible or not self._UI or not self._UI.MainContainer
+                or not self._UI.MainContainer.Visible then
                 self:_stopWeather()
                 return
             end
@@ -8285,10 +8299,18 @@
             self:_unregisterAnimator(STATE.SnowConnection)
             STATE.SnowConnection = nil
         end
-        for _, particle in ipairs(STATE.SnowParticles) do
-            if particle.frame then particle.frame:Destroy() end
+
+        -- Destroy every tracked particle instead of merely hiding the layer.
+        for _, particle in ipairs(STATE.SnowParticles or {}) do
+            if particle.frame then
+                pcall(function() particle.frame:Destroy() end)
+            end
         end
         table.clear(STATE.SnowParticles)
+        STATE._weatherAccum = 0
+        STATE.WeatherClock = 0
+        STATE.WeatherRunning = false
+
         if self._UI and self._UI.SnowLayer then
             self._UI.SnowLayer.Visible = false
         end
@@ -8296,7 +8318,10 @@
 
     function Library:_createWeather(weatherType)
         self:_stopWeather()
-        if not self._STATE.WeatherEnabled or not self._STATE.GuiVisible then return end
+        if not self._STATE.WeatherEnabled or not self._STATE.GuiVisible
+            or not self._UI or not self._UI.MainContainer or not self._UI.MainContainer.Visible then
+            return
+        end
 
         local preset = WEATHER_PRESETS[weatherType]
         if not preset then return end
@@ -8424,8 +8449,10 @@
         end
 
         STATE.WeatherClock = 0
+        STATE._weatherAccum = 0
+        STATE.WeatherRunning = true
         STATE.SnowConnection = self:_registerAnimator(function(dt)
-            if not STATE.WeatherEnabled then
+            if not STATE.WeatherEnabled or not STATE.GuiVisible or not UI.MainContainer.Visible then
                 self:_stopWeather()
                 return
             end
@@ -8692,10 +8719,15 @@
         local dragStartPos = UDim2.new()
         local dragStartInput = Vector2.zero
         local currentInput = Vector2.zero
+        local snapTween
 
         UI.TitleBar.Active = true
         UI.TitleBar.InputBegan:Connect(function(inp)
             if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+                if snapTween then
+                    pcall(function() snapTween:Cancel() end)
+                    snapTween = nil
+                end
                 dragging = true
                 dragStartPos = UI.MainContainer.Position
                 dragStartInput = Vector2.new(inp.Position.X, inp.Position.Y)
@@ -8724,19 +8756,76 @@
             local targetAbsY = baseAbsY + deltaY
             local halfW = sz.X * 0.5
             local halfH = sz.Y * 0.5
-            targetAbsX = math.clamp(targetAbsX, halfW + 8, vp.X - halfW - 8)
-            targetAbsY = math.clamp(targetAbsY, halfH + 8, vp.Y - halfH - 8)
-            UI.MainContainer.Position = UDim2.new(
+            targetAbsX = math.clamp(targetAbsX, halfW + 8, math.max(halfW + 8, vp.X - halfW - 8))
+            targetAbsY = math.clamp(targetAbsY, halfH + 8, math.max(halfH + 8, vp.Y - halfH - 8))
+
+            local targetPosition = UDim2.new(
                 dragStartPos.X.Scale,
                 targetAbsX - dragStartPos.X.Scale * vp.X,
                 dragStartPos.Y.Scale,
                 targetAbsY - dragStartPos.Y.Scale * vp.Y
             )
+
+            if self.DragStyle == "Smooth" then
+                local alpha = 1 - math.exp(-math.max(dt, 0) * 24)
+                UI.MainContainer.Position = UI.MainContainer.Position:Lerp(targetPosition, math.clamp(alpha, 0, 1))
+            else
+                UI.MainContainer.Position = targetPosition
+            end
         end, "drag")
 
         Fn.track(UserInputService.InputEnded, function(inp)
-            if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
-                dragging = false
+            if inp.UserInputType ~= Enum.UserInputType.MouseButton1 and inp.UserInputType ~= Enum.UserInputType.Touch then
+                return
+            end
+            if not dragging then return end
+            dragging = false
+
+            if UI.MainContainer and UI.MainContainer.Parent then
+                local camera = getCam()
+                if camera then
+                    local vp = camera.ViewportSize
+                    local sz = UI.MainContainer.AbsoluteSize
+                    local deltaX = currentInput.X - dragStartInput.X
+                    local deltaY = currentInput.Y - dragStartInput.Y
+                    local absX = dragStartPos.X.Scale * vp.X + dragStartPos.X.Offset + deltaX
+                    local absY = dragStartPos.Y.Scale * vp.Y + dragStartPos.Y.Offset + deltaY
+                    absX = math.clamp(absX, sz.X * 0.5 + 8, math.max(sz.X * 0.5 + 8, vp.X - sz.X * 0.5 - 8))
+                    absY = math.clamp(absY, sz.Y * 0.5 + 8, math.max(sz.Y * 0.5 + 8, vp.Y - sz.Y * 0.5 - 8))
+                    local p = dragStartPos
+                    local exactTarget = UDim2.new(
+                        p.X.Scale, absX - p.X.Scale * vp.X,
+                        p.Y.Scale, absY - p.Y.Scale * vp.Y
+                    )
+                    if self.DragStyle == "Smooth" then
+                        UI.MainContainer.Position = exactTarget
+                    end
+
+                    if self.DragStyle == "Snap" then
+                    local snapStep = 8
+                    local snappedX = math.floor(absX / snapStep + 0.5) * snapStep
+                    local snappedY = math.floor(absY / snapStep + 0.5) * snapStep
+                    local sz = UI.MainContainer.AbsoluteSize
+                    snappedX = math.clamp(snappedX, sz.X * 0.5 + 8, math.max(sz.X * 0.5 + 8, vp.X - sz.X * 0.5 - 8))
+                    snappedY = math.clamp(snappedY, sz.Y * 0.5 + 8, math.max(sz.Y * 0.5 + 8, vp.Y - sz.Y * 0.5 - 8))
+                    local target = UDim2.new(
+                        p.X.Scale, snappedX - p.X.Scale * vp.X,
+                        p.Y.Scale, snappedY - p.Y.Scale * vp.Y
+                    )
+                    local newSnapTween = TweenService:Create(
+                        UI.MainContainer,
+                        TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+                        {Position = target}
+                    )
+                    snapTween = newSnapTween
+                    newSnapTween:Play()
+                    newSnapTween.Completed:Connect(function()
+                        if snapTween == newSnapTween then
+                            snapTween = nil
+                        end
+                    end)
+                    end
+                end
             end
         end, self)
     end
@@ -10579,11 +10668,11 @@
         local HomeCard = Instance.new("Frame", topContainer)
         HomeCard.Name = "HomeProfileCard"
         HomeCard.LayoutOrder = #topContainer:GetChildren() + 1
-        HomeCard.Size = UDim2.new(1, 0, 0, self.SideNavigationMode and 116 or 108)
+        HomeCard.Size = UDim2.new(1, 0, 0, self.SideNavigationMode and 96 or 92)
         HomeCard.BackgroundColor3 = self._Colors.Card
         HomeCard.BorderSizePixel = 0
         HomeCard.ClipsDescendants = true
-        Instance.new("UICorner", HomeCard).CornerRadius = UDim.new(0, 14)
+        Instance.new("UICorner", HomeCard).CornerRadius = UDim.new(0, 10)
         local homeGradient = Instance.new("UIGradient", HomeCard)
         homeGradient.Rotation = 0
         homeGradient.Color = ColorSequence.new({
@@ -10594,13 +10683,13 @@
         local hcStroke = Instance.new("UIStroke", HomeCard)
         hcStroke.Color = self._Colors.Border
         hcStroke.Thickness = 1
-        hcStroke.Transparency = 0.3
+        hcStroke.Transparency = 0.42
 
         local bust = Instance.new("ImageLabel", HomeCard)
         bust.Name = "AvatarBust"
         bust.AnchorPoint = Vector2.new(1, 1)
-        bust.Position = UDim2.new(1, -8, 1, 8)
-        bust.Size = UDim2.fromOffset(self.SideNavigationMode and 96 or 88, self.SideNavigationMode and 96 or 88)
+        bust.Position = UDim2.new(1, -6, 1, 6)
+        bust.Size = UDim2.fromOffset(self.SideNavigationMode and 78 or 72, self.SideNavigationMode and 78 or 72)
         bust.BackgroundTransparency = 1
         bust.Image = "rbxthumb://type=AvatarBust&id=" .. tostring(LocalPlayer.UserId) .. "&w=420&h=420"
         bust.ScaleType = Enum.ScaleType.Fit
@@ -10615,46 +10704,46 @@
 
         local welcomeLbl = Instance.new("TextLabel", HomeCard)
         welcomeLbl.Name = "Welcome"
-        welcomeLbl.Size = UDim2.new(1, -110, 0, 11)
-        welcomeLbl.Position = UDim2.new(0, 20, 0, 13)
+        welcomeLbl.Size = UDim2.new(1, -92, 0, 10)
+        welcomeLbl.Position = UDim2.new(0, 14, 0, 10)
         welcomeLbl.BackgroundTransparency = 1
         welcomeLbl.Text = string.upper(self.WelcomeText or GetGreeting())
         welcomeLbl.TextColor3 = self._Colors.TextDim
         welcomeLbl.Font = Enum.Font.GothamBold
-        welcomeLbl.TextSize = 10
+        welcomeLbl.TextSize = 9
         welcomeLbl.TextXAlignment = Enum.TextXAlignment.Left
         welcomeLbl.ZIndex = 3
 
         local displayLbl = Instance.new("TextLabel", HomeCard)
         displayLbl.Name = "DisplayName"
-        displayLbl.Size = UDim2.new(1, -110, 0, 22)
-        displayLbl.Position = UDim2.new(0, 20, 0, 28)
+        displayLbl.Size = UDim2.new(1, -92, 0, 21)
+        displayLbl.Position = UDim2.new(0, 14, 0, 23)
         displayLbl.BackgroundTransparency = 1
         displayLbl.Text = LocalPlayer.DisplayName or LocalPlayer.Name
         displayLbl.TextColor3 = self._Colors.Text
-        displayLbl.Font = Enum.Font.GothamBlack
-        displayLbl.TextSize = self.SideNavigationMode and 22 or 23
+        displayLbl.Font = Enum.Font.GothamBold
+        displayLbl.TextSize = self.SideNavigationMode and 19 or 18
         displayLbl.TextXAlignment = Enum.TextXAlignment.Left
         displayLbl.TextTruncate = Enum.TextTruncate.AtEnd
         displayLbl.ZIndex = 3
 
         local userLbl = Instance.new("TextLabel", HomeCard)
         userLbl.Name = "Username"
-        userLbl.Size = UDim2.new(1, -110, 0, 12)
-        userLbl.Position = UDim2.new(0, 20, 0, 52)
+        userLbl.Size = UDim2.new(1, -92, 0, 11)
+        userLbl.Position = UDim2.new(0, 14, 0, 46)
         userLbl.BackgroundTransparency = 1
         userLbl.Text = "@" .. LocalPlayer.Name
         userLbl.TextColor3 = self._Colors.TextDim
         userLbl.Font = Enum.Font.GothamMedium
-        userLbl.TextSize = 12
+        userLbl.TextSize = 10
         userLbl.TextXAlignment = Enum.TextXAlignment.Left
         userLbl.TextTruncate = Enum.TextTruncate.AtEnd
         userLbl.ZIndex = 3
 
         local chipsRow = Instance.new("Frame", HomeCard)
         chipsRow.Name = "Chips"
-        chipsRow.Size = UDim2.new(1, -40, 0, 20)
-        chipsRow.Position = UDim2.new(0, 20, 1, -27)
+        chipsRow.Size = UDim2.new(1, -28, 0, 17)
+        chipsRow.Position = UDim2.new(0, 14, 1, -22)
         chipsRow.BackgroundTransparency = 1
         chipsRow.ZIndex = 3
 
@@ -10662,14 +10751,14 @@
         chipsLayout.FillDirection = Enum.FillDirection.Horizontal
         chipsLayout.VerticalAlignment = Enum.VerticalAlignment.Center
         chipsLayout.SortOrder = Enum.SortOrder.LayoutOrder
-        chipsLayout.Padding = UDim.new(0, 6)
+        chipsLayout.Padding = UDim.new(0, 5)
 
         local function makeChip(iconName, text)
             local chip = Instance.new("Frame", chipsRow)
             chip.AutomaticSize = Enum.AutomaticSize.X
             chip.Size = UDim2.new(0, 0, 1, 0)
             chip.BackgroundColor3 = self._Colors.Bg2
-            chip.BackgroundTransparency = 0.4
+            chip.BackgroundTransparency = 0.48
             chip.BorderSizePixel = 0
             chip.ZIndex = 3
             Instance.new("UICorner", chip).CornerRadius = UDim.new(1, 0)
@@ -10677,7 +10766,7 @@
             local chipStroke = Instance.new("UIStroke", chip)
             chipStroke.Color = self._Colors.Border
             chipStroke.Thickness = 1
-            chipStroke.Transparency = 0.6
+            chipStroke.Transparency = 0.68
 
             local chipLayout = Instance.new("UIListLayout", chip)
             chipLayout.FillDirection = Enum.FillDirection.Horizontal
@@ -10686,12 +10775,12 @@
             chipLayout.Padding = UDim.new(0, 5)
 
             local chipPad = Instance.new("UIPadding", chip)
-            chipPad.PaddingLeft = UDim.new(0, 8)
-            chipPad.PaddingRight = UDim.new(0, 10)
+            chipPad.PaddingLeft = UDim.new(0, 6)
+            chipPad.PaddingRight = UDim.new(0, 8)
 
             local icon = Instance.new("ImageLabel", chip)
             icon.LayoutOrder = 1
-            icon.Size = UDim2.fromOffset(10, 10)
+            icon.Size = UDim2.fromOffset(9, 9)
             icon.BackgroundTransparency = 1
             icon.Image = GetIcon(iconName)
             icon.ImageColor3 = self._Colors.Accent
@@ -10705,7 +10794,7 @@
             lbl.Text = text
             lbl.TextColor3 = self._Colors.Text
             lbl.Font = Enum.Font.GothamBold
-            lbl.TextSize = 9
+            lbl.TextSize = 8
             lbl.TextXAlignment = Enum.TextXAlignment.Left
 
             return chip, lbl, icon, chipStroke
@@ -11880,7 +11969,7 @@
         local switchBg = Instance.new("Frame", holder)
         switchBg.Size = UDim2.fromOffset(_swW, _swH)
         switchBg.Position = UDim2.new(1, _swRightX, 0.5, _swY)
-        switchBg.BackgroundColor3 = default and self._Colors.Accent or Color3.fromRGB(45, 45, 55)
+        switchBg.BackgroundColor3 = default and self._Colors.Accent or Color3.fromRGB(45, 45, 45)
         switchBg.BorderSizePixel = 0
         Instance.new("UICorner", switchBg).CornerRadius = UDim.new(1, 0)
 
@@ -11896,7 +11985,7 @@
         local knob = Instance.new("Frame", switchBg)
         knob.Size = UDim2.fromOffset(_knSz, _knSz)
         knob.Position = default and UDim2.new(1, _knOnX, 0.5, _knY) or UDim2.new(0, _knOffX, 0.5, _knY)
-        knob.BackgroundColor3 = Fn.contrastForeground(default and self._Colors.Accent or Color3.fromRGB(45, 45, 55))
+        knob.BackgroundColor3 = Fn.contrastForeground(default and self._Colors.Accent or Color3.fromRGB(45, 45, 45))
         knob.BorderSizePixel = 0
         Instance.new("UICorner", knob).CornerRadius = UDim.new(1, 0)
 
@@ -11904,7 +11993,7 @@
 
         local function updateVisual(animate)
             local tInfo = TweenInfo.new(0.22, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-            local targetBg = state and self._Colors.Accent or Color3.fromRGB(45, 45, 55)
+            local targetBg = state and self._Colors.Accent or Color3.fromRGB(45, 45, 45)
             local targetStroke = state and self._Colors.Accent or self._Colors.Border
             local targetKnob = Fn.contrastForeground(targetBg)
             local onPos = UDim2.new(1, _knOnX, 0.5, _knY)
@@ -14932,7 +15021,7 @@
         input.Text = ""
         input.PlaceholderText = tostring(placeholder or "")
         input.PlaceholderColor3 = self._Colors.TextDim
-        input.TextColor3 = self._Colors.Text
+        input.TextColor3 = self.ThemeName == "Monochrome" and Color3.fromRGB(245, 245, 245) or self._Colors.Text
         input.TextStrokeTransparency = 1
         input.Font = Enum.Font.GothamMedium
         input.TextSize = 11
@@ -15020,7 +15109,7 @@
             holder.BackgroundColor3 = self._Colors.Card
             label.TextColor3 = self._Colors.Text
             input.BackgroundColor3 = self._Colors.Bg2
-            input.TextColor3 = self._Colors.Text
+            input.TextColor3 = self.ThemeName == "Monochrome" and Color3.fromRGB(245, 245, 245) or self._Colors.Text
             input.PlaceholderColor3 = self._Colors.TextDim
         end)
         self:_bindTooltip(label, text .. " — press Enter or click outside to submit")
@@ -16814,7 +16903,7 @@
         STATE.GuiVisible = false
         self:_pauseAnimatorPump()
         if UI.Dock then UI.Dock.Visible = false end
-        if STATE.WeatherEnabled then self:_stopWeather() end
+        self:_stopWeather()
         if UI.SnowLayer then UI.SnowLayer.Visible = false end
         if UI.MobileToggle then UI.MobileToggle.Visible = false end
         if UI.KeybindOverlay then UI.KeybindOverlay.Visible = false end
@@ -16842,16 +16931,16 @@
         local slideDist = 12
         local targetPos = UDim2.new(STATE.SavedPos.X.Scale, STATE.SavedPos.X.Offset, STATE.SavedPos.Y.Scale, STATE.SavedPos.Y.Offset - slideDist)
 
-        local tweenInfo = TweenInfo.new(0.28, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+        local tweenInfo = TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
         if UI.WindowFade then
             TweenService:Create(UI.WindowFade, tweenInfo, {BackgroundTransparency = 0}):Play()
         end
 
-        TweenService:Create(UI.GuiBlur, TweenInfo.new(0.22), {Size = 0}):Play()
+        TweenService:Create(UI.GuiBlur, TweenInfo.new(0.1), {Size = 0}):Play()
 
         local _tScale = self._adaptiveScaleTarget or 1
-        UI.MainScale.Scale = _tScale * 0.94
-        local st = TweenService:Create(UI.MainScale, tweenInfo, {Scale = _tScale * 0.85})
+        UI.MainScale.Scale = _tScale * 0.97
+        local st = TweenService:Create(UI.MainScale, tweenInfo, {Scale = _tScale * 0.96})
         st:Play()
 
         TweenService:Create(UI.MainContainer, tweenInfo, {
@@ -17149,9 +17238,9 @@
             UserInputService.MouseBehavior = Enum.MouseBehavior.Default
 
             STATE.SavedPos = UI.MainContainer.Position
-            local targetPos = UDim2.new(STATE.SavedPos.X.Scale, STATE.SavedPos.X.Offset, STATE.SavedPos.Y.Scale, STATE.SavedPos.Y.Offset + 30)
+            local targetPos = UDim2.new(STATE.SavedPos.X.Scale, STATE.SavedPos.X.Offset + 2, STATE.SavedPos.Y.Scale, STATE.SavedPos.Y.Offset + 8)
 
-            local tweenInfo = TweenInfo.new(0.22, Enum.EasingStyle.Quart, Enum.EasingDirection.In)
+            local tweenInfo = TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
             if UI.WindowFade then
                 TweenService:Create(UI.WindowFade, tweenInfo, {BackgroundTransparency = 0}):Play()
             end
@@ -17172,7 +17261,7 @@
             end
 
             local _tScale = self._adaptiveScaleTarget or 1
-            STATE.GuiTween = TweenService:Create(UI.MainScale, tweenInfo, {Scale = _tScale * 0.94})
+            STATE.GuiTween = TweenService:Create(UI.MainScale, tweenInfo, {Scale = _tScale * 0.97})
             STATE.GuiTween:Play()
 
             task.delay(tweenInfo.Time, function()
@@ -17223,22 +17312,22 @@
             end
 
             local basePos = STATE.SavedPos or UI.MainContainer.Position
-            local startPos = UDim2.new(basePos.X.Scale, basePos.X.Offset, basePos.Y.Scale, basePos.Y.Offset + 8)
+            local startPos = UDim2.new(basePos.X.Scale, basePos.X.Offset, basePos.Y.Scale, basePos.Y.Offset + 5)
 
             local _tScale = self._adaptiveScaleTarget or 1
             if fromPill then
                 UI.MainContainer.Position = UDim2.new(0.5, 0, 0, 30)
-                UI.MainScale.Scale = _tScale * 0.94
+                UI.MainScale.Scale = _tScale * 0.97
             else
                 UI.MainContainer.Position = startPos
-                UI.MainScale.Scale = _tScale * 0.94
+                UI.MainScale.Scale = _tScale * 0.97
             end
             UI.MainContainer.BackgroundTransparency = 1
             if UI.AcrylicTexture then UI.AcrylicTexture.BackgroundTransparency = 1 end
             if UI.AcrylicSheen then UI.AcrylicSheen.BackgroundTransparency = 1 end
             UI.GuiBlur.Size = 0
 
-            local tweenInfo = TweenInfo.new(0.30, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+            local tweenInfo = TweenInfo.new(0.18, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
             if UI.WindowFade then
                 UI.WindowFade.Visible = true
                 UI.WindowFade.BackgroundColor3 = self._Colors.Bg
